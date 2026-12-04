@@ -1,0 +1,33 @@
+{
+  "name": "hdental-products",
+  "private": true,
+  "version": "1.0.0",
+  "description": "H Dental Products — e-commerce platform for dental equipment, materials and anesthesia. NestJS API + React storefront on Cloudflare Workers, D1 and R2.",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:api": "npm run build -w apps/api",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:api && npm run build:web",
+    "dev": "npm run build:api && wrangler dev",
+    "dev:web": "npm run dev -w apps/web",
+    "db:migrate:local": "wrangler d1 migrations apply hdental-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply hdental-db --remote",
+    "seed:local": "node scripts/seed.mjs --local",
+    "seed:remote": "node scripts/seed.mjs --remote",
+    "setup:local": "npm run db:migrate:local && npm run seed:local",
+    "provision": "node scripts/provision.mjs",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
+    "test:integration": "node scripts/test-integration.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261023.1": true
+  }
+}

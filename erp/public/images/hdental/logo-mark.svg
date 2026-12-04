@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="H Dental Products">
+  <defs>
+    <linearGradient id="hdL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3a9b"/>
+      <stop offset=".48" stop-color="#2440a8"/>
+      <stop offset=".52" stop-color="#1c7fd0"/>
+      <stop offset="1" stop-color="#1b87d6"/>
+    </linearGradient>
+    <linearGradient id="hdR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b87d6"/>
+      <stop offset=".5" stop-color="#1c7fd0"/>
+      <stop offset=".54" stop-color="#2440a8"/>
+      <stop offset="1" stop-color="#2b3a9b"/>
+    </linearGradient>
+    <linearGradient id="hdS" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2cc1f0"/>
+      <stop offset="1" stop-color="#16a3e3"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="6" width="25" height="88" rx="12.5" fill="url(#hdL)"/>
+  <rect x="59" y="6" width="25" height="88" rx="12.5" fill="url(#hdR)"/>
+  <path d="M16 30 C 30 30, 34 40, 46 48 C 56 55, 64 52, 84 52 L 84 70 C 64 70, 56 70, 46 63 C 34 55, 30 50, 16 50 Z" fill="url(#hdS)"/>
+  <path d="M16 50 C 30 50, 34 55, 46 63 C 56 70, 64 70, 84 70 L 84 73 C 64 73, 55 73, 45 66 C 33 58, 29 53, 16 53 Z" fill="#8fd8f6" opacity=".9"/>
+</svg>

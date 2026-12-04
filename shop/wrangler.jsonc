@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hdental-products",
+  // NestJS API, compiled by tsc (decorator metadata) then bundled by wrangler.
+  "main": "apps/api/dist/worker.js",
+  "compatibility_date": "2025-09-15",
+  "compatibility_flags": ["nodejs_compat"],
+  // React storefront + admin, built by Vite. /api/* always reaches the Worker,
+  // every other unknown path falls back to index.html (client-side routing).
+  "assets": {
+    "directory": "apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/sitemap.xml"]
+  },
+  // Listen on all interfaces so the dev server is reachable from other devices on the LAN.
+  "dev": { "ip": "0.0.0.0", "port": 8787 },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hdental-db",
+      // Filled in automatically by `npm run provision` (and by the GitHub deploy workflow).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "hdental-media" }
+  ],
+  "vars": {
+    "APP_NAME": "H Dental Products",
+    "CORS_ORIGIN": "*"
+  },
+  // Secrets (set by the deploy workflow or `wrangler secret put`): JWT_SECRET, MAIL_FROM, APP_URL,
+  // and RESEND_API_KEY or BREVO_API_KEY for e-mail.
+  //
+  // To send e-mail with Cloudflare Email Service instead (domain onboarded under Email Service > Email Sending),
+  // uncomment the next line. It is picked up automatically; MAIL_FROM must use the onboarded domain.
+  // "send_email": [{ "name": "EMAIL" }],
+  // NestJS optional peer packages we do not use; aliased to an empty module so the bundle resolves.
+  "alias": {
+    "@nestjs/microservices": "./apps/api/stubs/empty.js",
+    "@nestjs/microservices/microservices-module.js": "./apps/api/stubs/empty.js",
+    "@nestjs/websockets/socket-module.js": "./apps/api/stubs/empty.js",
+    "class-transformer": "./apps/api/stubs/empty.js",
+    "class-validator": "./apps/api/stubs/empty.js"
+  },
+  "observability": { "enabled": true }
+}

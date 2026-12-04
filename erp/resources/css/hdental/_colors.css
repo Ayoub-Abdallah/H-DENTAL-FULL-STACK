@@ -1,0 +1,127 @@
+/**
+ * H Dental Products — white & blue theme.
+ * Palette sampled from the client mockup (primary #0F5FFD, navy #0A0B45).
+ */
+@theme {
+    /** Brand (H Dental) */
+    --color-hd-brand: rgb( 15 95 253 );
+    --color-hd-brand-strong: rgb( 11 77 225 );
+    --color-hd-brand-soft: rgb( 232 240 255 );
+    --color-hd-navy: rgb( 10 14 69 );
+    --color-hd-muted: rgb( 109 122 153 );
+    --color-hd-line: rgb( 230 236 250 );
+    --color-hd-canvas: rgb( 236 242 254 );
+
+    /** Typography */
+    --color-typography: rgb( 10 14 69 );
+    --color-fontcolor: rgb( 17 24 72 );
+    --color-fontcolor-soft: rgb( 109 122 153 );
+    --color-fontcolor-hard: rgb( 10 14 69 );
+
+    /** Surfaces */
+    --color-surface: rgb( 236 242 254 );
+    --color-aside-background: rgb( 247 249 255 );
+    --color-aside-color: rgb( 10 14 69 );
+    --color-aside-menu-background: transparent;
+    --color-aside-menu-background-hover: rgb( 232 240 255 );
+    --color-aside-submenu-background: rgb( 241 245 255 );
+    --color-aside-submenu-background-hover: rgb( 226 235 255 );
+    --color-soft-primary: rgb( 75 85 120 );
+    --color-soft-secondary: rgb( 109 122 153 );
+    --color-soft-tertiary: rgb( 156 168 196 );
+    --color-surface-soft: rgb( 241 245 255 );
+    --color-surface-hard: rgb( 250 252 255 );
+    --color-popup-surface: rgb( 255 255 255 );
+
+    /** Button */
+    --color-button-hover: rgb( 226 235 255 );
+    --color-button-active: rgb( 210 224 255 );
+
+    /** Input */
+    --color-input-background: rgb( 255 255 255 );
+    --color-input-disabled: rgb( 226 232 245 );
+    --color-input-button: rgb( 241 245 255 );
+    --color-input-button-hover: rgb( 226 235 255 );
+    --color-input-button-active: rgb( 210 224 255 );
+    --color-input-option-hover: rgb( 15 95 253 );
+    --color-input-edge: rgb( 214 224 245 );
+
+    /** Box */
+    --color-box-edge: rgb( 230 236 250 );
+    --color-box-background: rgb( 255 255 255 );
+    --color-box-elevation-background: rgb( 246 249 255 );
+    --color-box-elevation-edge: rgb( 222 231 250 );
+    --color-box-elevation-hover: rgb( 232 240 255 );
+
+    /** CRUD */
+    --color-crud-button-edge: rgb( 222 231 250 );
+    --color-crud-input-background: rgb( 246 249 255 );
+
+    /** POS */
+    --color-pos-button-edge: rgb( 222 231 250 );
+
+    /** Numpad */
+    --color-numpad-background: rgb( 246 249 255 );
+    --color-numpad-typography: rgb( 10 14 69 );
+    --color-numpad-edge: rgb( 222 231 250 );
+    --color-numpad-hover: rgb( 232 240 255 );
+    --color-numpad-hover-edge: rgb( 200 215 250 );
+
+    /** Option */
+    --color-option-hover: rgb( 232 240 255 );
+
+    /** Scroll */
+    --color-scroll-thumb: rgb( 180 198 240 );
+    --color-scroll-track: rgb( 241 245 255 );
+    --color-scroll-popup-thumb: rgb( 180 198 240 );
+
+    /** Pre */
+    --color-pre: rgb( 109 122 153 );
+
+    /** Tabs */
+    --color-tab-active: rgb( 255 255 255 );
+    --color-tab-active-border: rgb( 230 236 250 );
+    --color-tab-inactive: rgb( 236 242 254 );
+    --color-tab-table-th: rgb( 246 249 255 );
+    --color-tab-table-th-edge: rgb( 230 236 250 );
+
+    /** Table */
+    --color-table-th: rgb( 246 249 255 );
+    --color-table-th-edge: rgb( 236 241 252 );
+
+    /** Floating Menu */
+    --color-floating-menu: rgb( 255 255 255 );
+    --color-floating-menu-hover: rgb( 241 245 255 );
+    --color-floating-menu-selected: rgb( 232 240 255 );
+    --color-floating-menu-edge: rgb( 230 236 250 );
+
+    /** Base Accent */
+    --color-primary: rgb( 59 130 255 );
+    --color-secondary: rgb( 15 95 253 );
+    --color-tertiary: rgb( 11 77 225 );
+
+    /** Error */
+    --color-error-primary: rgb( 254 202 202 );
+    --color-error-secondary: rgb( 239 68 68 );
+    --color-error-tertiary: rgb( 220 38 38 );
+
+    /** Info */
+    --color-info-primary: rgb( 147 187 255 );
+    --color-info-secondary: rgb( 15 95 253 );
+    --color-info-tertiary: rgb( 11 77 225 );
+
+    /** Success */
+    --color-success-primary: rgb( 134 239 172 );
+    --color-success-secondary: rgb( 22 163 74 );
+    --color-success-tertiary: rgb( 21 128 61 );
+
+    /** Warning */
+    --color-warning-primary: rgb( 254 215 170 );
+    --color-warning-secondary: rgb( 249 115 22 );
+    --color-warning-tertiary: rgb( 234 88 12 );
+
+    /** Default **/
+    --color-default-primary: rgb( 236 242 254 );
+    --color-default-secondary: rgb( 214 224 245 );
+    --color-default-tertiary: rgb( 156 168 196 );
+}

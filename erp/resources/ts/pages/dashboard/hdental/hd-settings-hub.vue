@@ -1,0 +1,40 @@
+<template>
+    <div>
+        <hd-page-header title="Paramètres" subtitle="Société, utilisateurs et rôles, modes de paiement et configuration de la plateforme."></hd-page-header>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            <a v-for="item of items" :key="item.url" :href="item.url" class="hd-card hd-action-card !items-start !p-6">
+                <div class="hd-kpi-icon !w-14 !h-14" :class="item.tone"><i class="las" :class="item.icon"></i></div>
+                <div class="flex-auto min-w-0">
+                    <div class="font-bold hd-navy text-[16px]">{{ item.title }}</div>
+                    <div class="text-[13.5px] text-[#5b6788] mt-1">{{ item.description }}</div>
+                </div>
+                <div class="hd-action-chevron"><i class="las la-angle-right"></i></div>
+            </a>
+        </div>
+    </div>
+</template>
+<script lang="ts">
+import HdPageHeader from './components/HdPageHeader.vue';
+import { url } from './shared';
+
+export default {
+    name: 'hd-settings-hub',
+    components: { HdPageHeader },
+    props: { props: { type: Object, default: () => ({}) } },
+    data() {
+        return {
+            items: [
+                { title: 'Société & documents', description: 'Raison sociale, coordonnées, RC/NIF/NIS/AI, RIB, TVA, numérotation et mentions des PDF.', icon: 'la-building', tone: 'blue', url: url( '/dashboard/parametres/societe' ) },
+                { title: 'Utilisateurs', description: 'Comptes de connexion des administrateurs et vendeurs.', icon: 'la-user-shield', tone: 'indigo', url: url( '/dashboard/parametres/utilisateurs' ) },
+                { title: 'Rôles & permissions', description: 'Droits des rôles Administrateur et Vendeur.', icon: 'la-key', tone: 'purple', url: url( '/dashboard/users/roles/permissions-manager' ) },
+                { title: 'Modes de paiement', description: 'Espèces, virement bancaire, chèque, compte client.', icon: 'la-money-check-alt', tone: 'green', url: url( '/dashboard/orders/payments-types' ) },
+                { title: 'Types de clients', description: 'Dentistes, cabinets, cliniques, laboratoires.', icon: 'la-user-tag', tone: 'orange', url: url( '/dashboard/customers/groups' ) },
+                { title: 'Historique des opérations', description: 'Journal de toutes les actions effectuées sur la plateforme.', icon: 'la-history', tone: 'red', url: url( '/dashboard/parametres/historique' ) },
+                { title: 'Taxes', description: 'Taux de TVA disponibles (19 %, 9 %).', icon: 'la-percent', tone: 'blue', url: url( '/dashboard/taxes' ) },
+                { title: 'Point de vente', description: 'Remise maximale des vendeurs, ticket et options de la caisse.', icon: 'la-cash-register', tone: 'indigo', url: url( '/dashboard/parametres/societe' ) },
+                { title: 'Réglages généraux', description: 'Langue, devise, fuseau horaire, thème et logo.', icon: 'la-cog', tone: 'purple', url: url( '/dashboard/settings/general' ) },
+            ],
+        };
+    },
+};
+</script>

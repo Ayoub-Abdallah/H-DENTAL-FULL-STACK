@@ -1,0 +1,242 @@
+/**
+ * H Dental — point de vente (caisse)
+ */
+@layer components {
+    .hd-pos {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .hd-pos-catalog {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .hd-pos-grid-wrap {
+        min-height: 0;
+    }
+
+    .hd-pos-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat( auto-fill, minmax( 168px, 1fr ) );
+        padding-bottom: 4px;
+    }
+
+    .hd-pos-product {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px;
+        text-align: left;
+        border-radius: 18px;
+        background: rgba( 255, 255, 255, .96 );
+        border: 1px solid rgba( 255, 255, 255, .98 );
+        box-shadow: var( --hd-shadow-card );
+        transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+        cursor: pointer;
+        min-width: 0;
+
+        &:hover { transform: translateY( -2px ); box-shadow: 0 18px 34px -20px rgba( 30, 64, 175, .45 ); }
+        &:active { transform: translateY( 0 ) scale( .99 ); }
+        &:focus-visible { outline: none; box-shadow: var( --hd-ring ), var( --hd-shadow-card ); }
+
+        &.is-in-cart { border-color: rgba( 15, 95, 253, .55 ); box-shadow: 0 0 0 3px rgba( 15, 95, 253, .12 ), var( --hd-shadow-card ); }
+        &.is-out { opacity: .55; }
+    }
+
+    .hd-pos-product-media {
+        height: 84px;
+        border-radius: 13px;
+        background: linear-gradient( 145deg, #f4f8ff, #e3ecff );
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+
+        img { width: 100%; height: 100%; object-fit: cover; }
+        i { font-size: 38px; color: #4f86f7; }
+    }
+
+    .hd-pos-product-qty {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        z-index: 1;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 7px;
+        border-radius: 999px;
+        background: var( --hd-brand );
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 10px -4px rgba( 15, 95, 253, .8 );
+    }
+
+    .hd-pos-product-name {
+        font-weight: 600;
+        font-size: 13.5px;
+        line-height: 1.3;
+        color: var( --hd-text );
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 35px;
+    }
+
+    .hd-pos-product-meta {
+        font-size: 11.5px;
+        color: var( --hd-text-3 );
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+    }
+
+    .hd-pos-product-price {
+        font-weight: 700;
+        font-size: 14.5px;
+        color: var( --hd-text );
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .hd-pos-cart {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .hd-pos-cart-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 16px 16px 12px;
+    }
+
+    .hd-pos-lines {
+        flex: 1 1 auto;
+        min-height: 120px;
+        overflow-y: auto;
+        border-top: 1px solid var( --hd-border );
+        border-bottom: 1px solid var( --hd-border );
+    }
+
+    .hd-pos-line {
+        padding: 12px 16px;
+        border-bottom: 1px solid rgb( 240 243 251 );
+
+        &:last-child { border-bottom: 0; }
+        &.is-warning { background: #fffafa; }
+    }
+
+    .hd-pos-unit {
+        height: 24px;
+        padding: 0 22px 0 8px;
+        border-radius: 7px;
+        border: 1px solid var( --hd-border );
+        background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7699' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 5px center / 12px;
+        appearance: none;
+        font-size: 12px;
+        color: var( --hd-text );
+        cursor: pointer;
+    }
+
+    .hd-stepper {
+        display: inline-flex;
+        align-items: center;
+        height: 32px;
+        border-radius: 10px;
+        border: 1px solid rgb( 219 227 246 );
+        background: #fff;
+        overflow: hidden;
+
+        button {
+            width: 30px;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var( --hd-text-2 );
+            transition: background-color .12s ease;
+
+            &:hover { background: var( --hd-surface-3 ); color: var( --hd-brand ); }
+        }
+
+        input {
+            width: 46px;
+            height: 100%;
+            text-align: center;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var( --hd-text );
+            outline: none;
+            border-left: 1px solid var( --hd-border );
+            border-right: 1px solid var( --hd-border );
+            -moz-appearance: textfield;
+
+            &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        }
+    }
+
+    .hd-pos-cart-foot {
+        padding: 12px 16px 16px;
+        background: linear-gradient( 180deg, #fff, #f8faff );
+    }
+
+    .hd-pos-mobile-bar {
+        position: sticky;
+        bottom: 10px;
+        z-index: 20;
+    }
+
+    @media ( min-width: 1280px ) {
+        .hd-pos {
+            display: grid;
+            grid-template-columns: minmax( 0, 1fr ) 400px;
+            align-items: stretch;
+            height: calc( 100vh - 104px );
+            min-height: 560px;
+        }
+
+        .hd-pos-grid-wrap {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            padding: 2px 4px 4px 2px;
+            margin: -2px -4px -4px -2px;
+        }
+
+        .hd-pos-mobile-bar { display: none; }
+    }
+
+    @media ( min-width: 1536px ) {
+        .hd-pos { grid-template-columns: minmax( 0, 1fr ) 430px; }
+    }
+
+    @media ( max-width: 1279.98px ) {
+        .hd-pos-lines { max-height: 420px; }
+    }
+
+    @media ( max-width: 639.98px ) {
+        .hd-pos-grid { grid-template-columns: repeat( 2, minmax( 0, 1fr ) ); gap: 10px; }
+        .hd-pos-product { padding: 10px; gap: 8px; border-radius: 16px; }
+        .hd-pos-product-media { height: 64px; }
+        .hd-pos-product-media i { font-size: 30px; }
+        .hd-pos-product-name { font-size: 12.5px; min-height: 33px; }
+        .hd-pos-product-price { font-size: 13.5px; }
+        .hd-pos-product .hd-badge { display: none; }
+    }
+}

@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@source "../../resources/";
+
+
+@import "./app.css";
+@import "./hdental/_fonts.css";
+@import "./_shared/_spacing.css";
+@import "./hdental/_colors.css";
+
+@import "./hdental/_box.css";
+@import "./hdental/_notices.css";
+@import "./hdental/_floating-notices.css";
+@import './hdental/_forms.css';
+@import './hdental/_crud.css';
+@import './hdental/_dashboard.css';
+@import './hdental/_chart.css';
+@import './hdental/_menu.css';
+@import './hdental/_modules.css';
+@import './hdental/_popups.css';
+@import './hdental/_pos.css';
+@import './hdental/_ns-tab.css';
+@import './hdental/_product.css';
+@import './hdental/_table.css';
+@import './hdental/_numpad.css';
+@import './hdental/_media.css';
+@import './hdental/_permissions.css';
+@import './hdental/_hints.css';
+@import './hdental/_hdental.css';
+@import './hdental/_hd-pos.css';

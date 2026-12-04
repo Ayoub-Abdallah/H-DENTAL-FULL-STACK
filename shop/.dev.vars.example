@@ -1,0 +1,7 @@
+# Local development only (copy to .dev.vars). In production these are Worker secrets / vars, see DEPLOY.md.
+JWT_SECRET=local-dev-only-secret-0123456789abcdef0123456789
+# Prints e-mails (reset codes, order confirmations) in the `npm run dev` terminal instead of sending them.
+MAIL_PROVIDER=console
+# H Dental POS link (optional locally): same key as POS › Boutique en ligne › Connexion boutique.
+# POS_API_KEY=
+# POS_WEBHOOK_URL=http://localhost:8900/api/hdental/public/webshop/webhook
