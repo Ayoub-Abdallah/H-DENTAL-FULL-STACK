@@ -60,13 +60,22 @@ jobs:
 
       - name: Install on this Windows machine and test
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $setup = Get-ChildItem erp/desktop/dist -Filter 'H-Dental-POS-Setup-*.exe' | Select-Object -First 1
-          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          # Wait for the installer itself only (it may start the POS when it finishes).
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          $install.WaitForExit()
+          "Installer exit code: $($install.ExitCode)"
+          Start-Sleep -Seconds 5
+          Get-Process 'H Dental POS' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process nginx, php-cgi, mariadbd -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
           $exe = 'C:\Program Files\H Dental POS\H Dental POS.exe'
           if (-not (Test-Path $exe)) { throw "Not installed: $exe" }
           if (-not (Get-NetFirewallRule -DisplayName 'H Dental POS' -ErrorAction SilentlyContinue)) { throw 'Firewall rule missing' }
-          $run = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
+          $run = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $run.WaitForExit(600000)) { $run | Stop-Process -Force; Write-Warning 'Smoke test timed out' }
           $result = "$env:ProgramData\H Dental POS\smoke-test.json"
           if (Test-Path $result) { Get-Content $result }
           Get-ChildItem "$env:ProgramData\H Dental POS\logs" -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
@@ -74,10 +83,16 @@ jobs:
 
       - name: Second start (existing data, as after a restart)
         shell: pwsh
+        timeout-minutes: 10
         run: |
-          $run = Start-Process -FilePath 'C:\Program Files\H Dental POS\H Dental POS.exe' -ArgumentList '--smoke-test' -Wait -PassThru
+          Get-Process nginx, php-cgi, mariadbd -ErrorAction SilentlyContinue | Stop-Process -Force
+          $run = Start-Process -FilePath 'C:\Program Files\H Dental POS\H Dental POS.exe' -ArgumentList '--smoke-test' -PassThru
+          if (-not $run.WaitForExit(300000)) { $run | Stop-Process -Force; Write-Warning 'Second start timed out' }
           Get-Content "$env:ProgramData\H Dental POS\smoke-test.json"
-          if ($run.ExitCode -ne 0) { throw "Second start failed (exit $($run.ExitCode))" }
+          if ($run.ExitCode -ne 0) {
+            Get-ChildItem "$env:ProgramData\H Dental POS\logs" -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+            throw "Second start failed (exit $($run.ExitCode))"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
