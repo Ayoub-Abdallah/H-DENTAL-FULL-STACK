@@ -117,6 +117,7 @@ assert(kb.status === 200 && kb.json.articles === 2, 'POS pushes the knowledge ba
 const config = await chat('/config');
 assert(config.status === 200 && config.json.name === 'Lina' && config.json.whatsapp === '213555112233', 'widget config comes from the POS settings');
 assert(JSON.stringify(config.json).indexOf('test-gemini-key') === -1, 'widget config never exposes the Gemini key');
+assert(config.json.color === '#1b266e' && config.json.accent === '#0f96c7', 'the widget uses the shop theme (navy → cyan)');
 assert((await chat('/config', { headers: { Origin: 'https://evil.example' } })).status === 403, 'another website cannot use the chat');
 
 const session = await chat('/session', { method: 'POST', body: { page_url: `${base}/produits`, language: 'fr' } });
@@ -142,11 +143,15 @@ const promptFor = async (message) => {
   await chat('/message', { method: 'POST', body: { token: lang, message, language: 'fr' } });
   return geminiRequests[geminiRequests.length - 1].systemInstruction.parts[0].text;
 };
-assert((await promptFor('salam khoya, kayen les gants nitrile ? ch7al la boite ?')).includes('arabizi algérien naturel'), 'arabizi (darija in Latin letters) gets an answer in arabizi');
+const greeting = await promptFor('ahla');
+assert(greeting.includes('darija ALGÉRIENNE, en lettres arabes'), 'a greeting in Latin letters ("ahla") gets Algerian darija in Arabic letters');
+assert(greeting.includes('Jamais de tunisien') && greeting.includes('تلوّج'), 'the prompt forbids Tunisian, Moroccan and Egyptian words');
+assert((await promptFor('salam khoya, kayen les gants nitrile ? ch7al la boite ?')).includes('arabizi ALGÉRIEN'), 'a customer writing at length in arabizi gets arabizi');
 assert((await promptFor('واش كاين القفازات؟ شحال العلبة؟')).includes('darija algérienne (lettres arabes)'), 'darija in Arabic letters gets an answer in darija');
 const msa = await promptFor('هل لديكم قفازات طبية؟');
 assert(msa.includes('toute ta réponse doit être en arabe') && !msa.includes('darija algérienne (lettres arabes) :'), 'standard Arabic gets an answer in Arabic');
-assert(!(await promptFor('Bonjour, avez-vous des gants ?')).includes('arabizi algérien naturel'), 'French is not mistaken for arabizi');
+const french = await promptFor('Bonjour, avez-vous des gants ?');
+assert(!french.includes('arabizi ALGÉRIEN') && !french.includes('Le client écrit') && !french.includes('Le client salue'), 'French stays French');
 
 // Order taken by the assistant = a real shop order
 script.push(

@@ -78,7 +78,9 @@ export class ChatController {
       name: c.name,
       title: c.widget_title,
       subtitle: c.widget_subtitle,
-      color: c.widget_color,
+      // Shop theme: navy → cyan. The former default blue of the POS settings is replaced by the theme.
+      color: c.widget_color && c.widget_color.toLowerCase() !== '#0f5ffd' ? c.widget_color : '#1b266e',
+      accent: '#0f96c7',
       position: c.widget_position,
       greeting: c.greeting,
       logo: '/images/h-dental-logo.png',

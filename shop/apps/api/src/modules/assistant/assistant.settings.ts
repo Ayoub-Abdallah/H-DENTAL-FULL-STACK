@@ -26,7 +26,7 @@ export const ASSISTANT_DEFAULTS = {
   show_prices: true,
   show_stock: true,
   widget_enabled: true,
-  widget_color: '#0f5ffd',
+  widget_color: '#1b266e',
   widget_position: 'right',
   widget_title: 'Assistance H Dental',
   widget_subtitle: 'Réponse immédiate, 7j/7',

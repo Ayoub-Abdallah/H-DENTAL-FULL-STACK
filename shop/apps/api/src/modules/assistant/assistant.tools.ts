@@ -40,6 +40,8 @@ export class TurnContext {
   demands: Demand[] = [];
   conversationChanges: Record<string, unknown> = {};
   usedArticles = new Set<number>();
+  /** Earlier customer messages (oldest first), to follow the customer's writing habits. */
+  previousCustomerMessages: string[] = [];
   constructor(
     public conversation: Conversation,
     public config: AssistantConfig,
@@ -58,6 +60,7 @@ const STOP_WORDS = new Set([
   'nhob', 'bghit', 'bzaf', 'bezaf', 'rani', 'rak', 'raki', 'dyal', 'ta3', 'kifach', 'win', 'khoya', 'khouya', 'saha', 'sahit', 'ya3tik',
   'makach', 'mazal', 'labas', 'lbas', 'inchallah', 'wallah', 'zeama', 'za3ma', 'chwiya', 'chouia', 'hadi', 'hada', 'mlih', 'ana', 'nta', 'nti',
   'ndir', 'nchri', 'nechri', 'b9adeh', 'ghali', 'rkhis', 'ya', 'ih', 'eh', 'khti', 'sahbi', 'salamou', 'alaykoum', 'alikoum', 'slm',
+  'ahla', 'ahlan', 'marhba', 'cv', 'hamdoulah', 't7ews', 'n7ews', '9edach', 'qedach', 'قداش', 'تحوس', 'مرحبا', 'أهلا', 'اهلا',
   'واش', 'كاين', 'كاينة', 'شحال', 'عندكم', 'نحب', 'بغيت', 'السلام', 'عليكم', 'سلام', 'مرحبا', 'خويا', 'ممكن', 'من', 'فضلك', 'تاع', 'ديال',
   'هل', 'لديكم', 'يوجد', 'كم', 'سعر', 'ثمن', 'بزاف', 'صحا', 'يعطيك',
 ]);

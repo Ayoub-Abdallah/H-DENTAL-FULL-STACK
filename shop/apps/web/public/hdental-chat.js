@@ -95,19 +95,24 @@
     host.style.cssText = 'position:fixed;z-index:2147483000;bottom:0;right:0;width:0;height:0;';
     var root = host.attachShadow ? host.attachShadow( { mode: 'open' } ) : host;
 
-    function css( color, position ) {
+    /**
+     * Shop theme: navy → cyan gradient for the launcher, header, send button and customer bubbles,
+     * cyan accent for links, focus and hover (colour and accent come from the shop configuration).
+     */
+    function css( color, accent, position ) {
         var side = position === 'left' ? 'left' : 'right';
+        var gradient = 'linear-gradient(135deg,' + color + ' 0%,' + accent + ' 100%)';
         return '' +
             ':host{all:initial}' +
-            '*{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
-            '.launcher{position:fixed;bottom:20px;' + side + ':20px;width:58px;height:58px;border-radius:50%;border:0;background:' + color + ';color:#fff;cursor:pointer;box-shadow:0 10px 30px rgba(10,14,69,.28);display:flex;align-items:center;justify-content:center;transition:transform .2s ease}' +
+            '*{box-sizing:border-box;font-family:Inter,Cairo,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
+            '.launcher{position:fixed;bottom:20px;' + side + ':20px;width:58px;height:58px;border-radius:50%;border:0;background:' + gradient + ';color:#fff;cursor:pointer;box-shadow:0 10px 30px rgba(10,14,69,.28);display:flex;align-items:center;justify-content:center;transition:transform .2s ease}' +
             '.launcher:hover{transform:scale(1.06)}' +
             '.launcher svg{width:28px;height:28px}' +
             '.badge{position:absolute;top:-2px;' + ( side === 'left' ? 'left' : 'right' ) + ':-2px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff}' +
             '.badge[hidden]{display:none}' +
             '.panel{position:fixed;bottom:92px;' + side + ':20px;width:380px;max-width:calc(100vw - 24px);height:600px;max-height:calc(100vh - 120px);background:#fff;border-radius:20px;box-shadow:0 24px 70px rgba(10,14,69,.25);display:flex;flex-direction:column;overflow:hidden;opacity:0;transform:translateY(12px) scale(.98);pointer-events:none;transition:opacity .2s ease,transform .2s ease}' +
             '.panel.open{opacity:1;transform:none;pointer-events:auto}' +
-            '.head{background:' + color + ';color:#fff;padding:16px 16px 14px;display:flex;align-items:center;gap:12px}' +
+            '.head{background:' + gradient + ';color:#fff;padding:16px 16px 14px;display:flex;align-items:center;gap:12px}' +
             '.logo{width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}' +
             '.logo img{max-width:80%;max-height:80%;object-fit:contain}' +
             '.title{font-size:15px;font-weight:700;line-height:1.2}' +
@@ -122,14 +127,14 @@
             '.row.me{align-self:flex-end;align-items:flex-end}' +
             '.row.bot{align-self:flex-start;align-items:flex-start}' +
             '.bubble{padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.5;color:#1d2554;background:#fff;box-shadow:0 1px 2px rgba(10,14,69,.06);word-wrap:break-word;overflow-wrap:anywhere}' +
-            '.row.me .bubble{background:' + color + ';color:#fff;border-bottom-' + ( rtl ? 'left' : 'right' ) + '-radius:5px}' +
+            '.row.me .bubble{background:' + gradient + ';color:#fff;border-bottom-' + ( rtl ? 'left' : 'right' ) + '-radius:5px}' +
             '.row.bot .bubble{border-bottom-' + ( rtl ? 'right' : 'left' ) + '-radius:5px}' +
             '.row.agent .bubble{border:1px solid #e6defe}' +
             '.bubble a{color:inherit;text-decoration:underline}' +
             '.who{font-size:11px;color:#8a93b8;margin:4px 4px 0}' +
             '.cards{display:flex;gap:8px;overflow-x:auto;max-width:100%;padding:6px 2px 4px}' +
             '.card{flex:0 0 150px;background:#fff;border:1px solid #e6ecfa;border-radius:14px;padding:8px;text-decoration:none;color:#1d2554;display:flex;flex-direction:column;gap:5px}' +
-            'a.card:hover{border-color:' + color + '}' +
+            'a.card:hover{border-color:' + accent + ';box-shadow:0 6px 18px ' + accent + '22}' +
             '.thumb{height:84px;border-radius:10px;background:#f3f6fc;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
             '.thumb img{max-width:100%;max-height:100%;object-fit:contain}' +
             '.pname{font-size:12.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
@@ -144,8 +149,8 @@
             '.foot{border-top:1px solid #eef2fb;padding:10px;background:#fff}' +
             '.form{display:flex;gap:8px;align-items:flex-end}' +
             'textarea{flex:1;resize:none;border:1px solid #dfe6f5;border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.4;max-height:110px;min-height:42px;outline:none;color:#1d2554;background:#fff;direction:' + ( rtl ? 'rtl' : 'ltr' ) + '}' +
-            'textarea:focus{border-color:' + color + ';box-shadow:0 0 0 3px ' + color + '22}' +
-            '.send{width:42px;height:42px;border-radius:12px;border:0;background:' + color + ';color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}' +
+            'textarea:focus{border-color:' + accent + ';box-shadow:0 0 0 3px ' + accent + '26}' +
+            '.send{width:42px;height:42px;border-radius:12px;border:0;background:' + gradient + ';color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}' +
             '.send:disabled{opacity:.45;cursor:default}' +
             '.send svg{width:18px;height:18px;' + ( rtl ? 'transform:scaleX(-1);' : '' ) + '}' +
             '.wa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;font-size:12.5px;color:#1faa59;text-decoration:none;font-weight:600}' +
@@ -166,9 +171,10 @@
     var els = {};
 
     function build( config ) {
-        var color = /^#[0-9a-f]{6}$/i.test( config.color || '' ) ? config.color : '#0f5ffd';
+        var color = /^#[0-9a-f]{6}$/i.test( config.color || '' ) ? config.color : '#1b266e';
+        var accent = /^#[0-9a-f]{6}$/i.test( config.accent || '' ) ? config.accent : '#0f96c7';
         var style = document.createElement( 'style' );
-        style.textContent = css( color, config.position );
+        style.textContent = css( color, accent, config.position );
         root.appendChild( style );
 
         var wrap = document.createElement( 'div' );
