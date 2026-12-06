@@ -19,11 +19,15 @@ function BrandPanel() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 opacity-[0.14] [background-image:radial-gradient(rgba(255,255,255,.9)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:linear-gradient(180deg,black,transparent_75%)]" />
       <div aria-hidden="true" className="absolute -end-40 -top-48 -z-10 size-[560px] rounded-full bg-[#18b8e8] opacity-35 blur-3xl" />
       <div aria-hidden="true" className="absolute -bottom-40 -start-32 -z-10 size-[420px] rounded-full border-[60px] border-white/[0.05]" />
-      <img
-        src="/images/auth-teeth.webp"
-        alt=""
-        className="pointer-events-none absolute -end-20 bottom-[10%] -z-10 w-[min(320px,23vw)] opacity-85 drop-shadow-[0_30px_60px_rgba(8,20,70,0.55)] xl:-end-12"
-      />
+      {/* Teeth illustration blended into the gradient: glow behind, screen blend, faded towards the text. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -end-[16%] -bottom-[8%] -z-10 aspect-[1206/1305] w-[min(660px,50vw)]">
+        <div className="absolute inset-[20%] rounded-full bg-[#4cc9ff] opacity-25 blur-[90px]" />
+        <img
+          src="/images/auth-teeth.webp"
+          alt=""
+          className="relative size-full object-contain opacity-70 mix-blend-screen saturate-[1.15] [mask-image:linear-gradient(110deg,transparent_6%,rgba(0,0,0,.55)_38%,black_68%)]"
+        />
+      </div>
       <div className="sticky top-0 flex h-dvh flex-col px-12 py-10 xl:px-16 xl:py-12">
         <Link to="/" className="flex w-fit items-center gap-3" aria-label="H Dental Products">
           <img src="/images/h-dental-logo-white.png" alt="" aria-hidden="true" className="h-10 w-10 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.3)]" />

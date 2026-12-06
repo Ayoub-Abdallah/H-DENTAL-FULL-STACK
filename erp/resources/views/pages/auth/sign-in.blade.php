@@ -16,7 +16,7 @@ $hdStoreName    =   ns()->option->get( 'ns_store_name', 'H Dental Products' );
         <div class="hidden lg:flex lg:w-[46%] p-6">
             <div class="hd-auth-brand relative w-full rounded-[32px] overflow-hidden flex flex-col justify-between p-12 text-white">
                 <div class="flex items-center gap-3">
-                    <span class="h-14 w-14 bg-white rounded-2xl p-2 shadow-lg flex items-center justify-center"><img src="{{ $hdLogo }}" alt="" class="max-h-full max-w-full object-contain"></span>
+                    <img src="{{ asset( 'images/hdental/logo-white.png' ) }}" alt="" class="h-12 w-12 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.3)]">
                     <div class="leading-tight font-bold text-xl max-w-[200px]">{{ $hdStoreName }}</div>
                 </div>
                 <div class="relative z-10 max-w-md">
@@ -29,7 +29,10 @@ $hdStoreName    =   ns()->option->get( 'ns_store_name', 'H Dental Products' );
                         <li class="flex items-center gap-2"><i class="las la-check-circle text-xl"></i> Créances clients</li>
                     </ul>
                 </div>
-                <img src="{{ asset( 'images/hdental/tooth.png' ) }}" alt="" class="hd-auth-tooth">
+                <div class="hd-auth-teeth" aria-hidden="true">
+                    <span class="hd-auth-teeth-glow"></span>
+                    <img src="{{ asset( 'images/hdental/auth-teeth.webp' ) }}" alt="">
+                </div>
                 <div class="relative z-10 text-sm text-white/70">Your trusted partner in dental supplies.</div>
             </div>
         </div>

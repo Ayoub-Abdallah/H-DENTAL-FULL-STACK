@@ -111,8 +111,8 @@
                                     <div v-if="row.push_error" class="text-[11.5px] text-[#dc2626] mt-1 max-w-[260px] truncate" :title="row.push_error">{{ row.push_error }}</div>
                                     <div v-else-if="row.pushed_at && row.state === 'online'" class="text-[11.5px] hd-muted mt-1">{{ relativeTime( row.pushed_at ) }}</div>
                                 </td>
-                                <td class="text-center">
-                                    <span class="hd-switch inline-block" :class="{ on: row.published, 'opacity-50 pointer-events-none': row.busy }" role="switch" :aria-checked="row.published" :aria-label="'Publier ' + row.name" tabindex="0" @click.prevent="toggle( row )" @keydown.space.prevent="toggle( row )"></span>
+                                <td>
+                                    <div class="flex justify-center"><span class="hd-switch" :class="{ on: row.published, 'opacity-50 pointer-events-none': row.busy }" role="switch" :aria-checked="row.published" :aria-label="'Publier ' + row.name" tabindex="0" @click.prevent="toggle( row )" @keydown.space.prevent="toggle( row )"></span></div>
                                 </td>
                                 <td><a :href="url( `/dashboard/produits/${row.id}/modifier` )" class="hd-btn xs ghost" title="Modifier la fiche (textes en ligne, photos…)"><i class="las la-pen"></i></a></td>
                             </tr>
