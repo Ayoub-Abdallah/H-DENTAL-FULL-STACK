@@ -18,6 +18,39 @@ export type StoredMessage = {
   created_at: string;
 };
 
+const DARIJA_ARABIC = /(واش|كاين|كاينة|شحال|نحب|نحوس|بغيت|بزاف|راني|راك|ديال|تاع|نتاع|كيفاش|وين|خويا|صحا|يعطيك|ماكانش|ماكاش|درك|ضرك|زعما|بصح|مليح|شوية|نشري|هاذ|هادي|هذي)/u;
+const ARABIZI_WORDS = new Set([
+  'wach', 'wesh', 'wch', 'kayen', 'kayn', 'kain', 'kayna', 'chhal', 'ch7al', 'sh7al', 'chehal', '3andkom', '3endkom', 'andkom', 'nheb', 'nhab',
+  'nhob', 'bghit', 'bzaf', 'bezaf', 'rani', 'rak', 'raki', 'dyal', 'ta3', 'nta3', 'kifach', 'kifah', 'win', 'wein', 'khoya', 'khouya', 'saha',
+  'sahit', 'ya3tik', 'ya3tikom', 'makach', 'makanch', 'mazal', 'drk', 'dork', 'labas', 'lbas', 'inchallah', 'nchallah', 'wallah', 'zeama',
+  'za3ma', 'bark', 'chwiya', 'chouia', 'hadi', 'hada', 'hadou', 'mlih', 'ndir', 'n9der', 'nchri', 'nechri', 'netla9a', 'b9adeh', 'b9ach', 'ghali', 'rkhis',
+]);
+
+/** Darija in Latin letters ("arabizi"): numbers used as letters (3, 7, 9) or typical words. */
+export function isArabizi(text: string): boolean {
+  if (/\p{Script=Arabic}/u.test(text)) return false;
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const numberLetters = words.filter((w) => /[a-z][379]|[379][a-z]/.test(w) && !/^\d+[a-z]{0,2}$/.test(w)).length;
+  const known = words.filter((w) => ARABIZI_WORDS.has(w)).length;
+  return numberLetters >= 1 || known >= 2;
+}
+
+/** Extra instruction for the language and register of the latest customer message. */
+export function languageHintFor(message: string, conversationLanguage: string | null): string {
+  if (/\p{Script=Arabic}/u.test(message)) {
+    return DARIJA_ARABIC.test(message)
+      ? '\nLe dernier message du client est en darija algérienne (lettres arabes) : réponds en darija algérienne polie et claire, en lettres arabes, en reformulant en darija les informations trouvées en français.'
+      : '\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe.';
+  }
+  if (isArabizi(message)) {
+    return "\nLe dernier message du client est en darija algérienne en lettres latines (arabizi) : réponds en arabizi algérien naturel (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans passer au français standard ni à l'arabe. Les informations trouvées (base de connaissances, catalogue) sont en français : reformule-les en arabizi, sans recopier de phrases françaises entières.";
+  }
+  if (conversationLanguage === 'en' && /^[\x20-\x7E\s]+$/.test(message)) {
+    return '\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.';
+  }
+  return '';
+}
+
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -226,17 +259,17 @@ export class AssistantService {
     const contact = [conversation.contact_name && `Nom : ${conversation.contact_name}`, conversation.contact_phone && `Téléphone : ${conversation.contact_phone}`]
       .filter(Boolean)
       .join(', ');
-    const languageHint = /\p{Script=Arabic}/u.test(latestMessage)
-      ? '\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe.'
-      : conversation.language === 'en' && /^[\x20-\x7E\s]+$/.test(latestMessage)
-        ? '\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.'
-        : '';
+    const languageHint = languageHintFor(latestMessage, conversation.language);
     const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Algiers' }).format(new Date());
 
     return `Tu es ${s.name}, ${s.role}. H Dental Products distribue du matériel, des consommables, des équipements et des anesthésiques dentaires en Algérie, pour les dentistes, cabinets, cliniques et laboratoires.
 
 Ton style : ${s.tone}. Canal : ${channel}.
-Langue : réponds TOUJOURS dans la langue du DERNIER message du client, même si la conversation a commencé dans une autre langue (français, arabe, anglais ; darija en lettres arabes → arabe simple ; darija en lettres latines → français). Garde les noms de produits, marques et références tels quels, mais traduis les unités et les mots courants (en arabe : boîte = علبة, flacon = قارورة, pièce = قطعة, seringue = حقنة ; prix en دج).${languageHint}
+Langue : réponds TOUJOURS dans la langue et le registre du DERNIER message du client, même si la conversation a commencé autrement :
+- français → français ; anglais → anglais ; arabe standard → arabe standard simple ;
+- darija algérienne en lettres arabes (« واش كاين », « شحال », « نحب ») → darija algérienne naturelle et polie, en lettres arabes, avec des mots compris partout en Algérie ;
+- darija en lettres latines, l'« arabizi » (« salam, kayen les gants ? », « ch7al », « 3andkom », « nheb ») → arabizi algérien : lettres latines avec les chiffres 3, 7, 9 comme le client, phrases courtes et chaleureuses ; garde les mots français que les Algériens utilisent naturellement (livraison, commande, prix, boîte).
+Comprends la darija et l'arabizi même avec des fautes ou un mélange de français. En arabizi, les chiffres 3, 7, 9 ne remplacent que des lettres : les nombres (prix, quantités, délais, références) s'écrivent toujours exactement comme dans les outils et les informations commerciales (ex. « 24 à 72 h », « 2800 DA »). Garde les noms de produits, marques, références et prix tels quels (prix en DA ; en arabe دج ; en arabe, boîte = علبة, flacon = قارورة, pièce = قطعة, seringue = حقنة). Quelle que soit la langue du client, tes recherches avec les outils se font avec des mots-clés en français.${languageHint}
 
 Règles impératives :
 1. Prix, disponibilité, références et caractéristiques viennent UNIQUEMENT des outils (search_products, get_product_details). Ne jamais inventer un produit, un prix ou un délai. Les prix sont en dinars algériens (DA), TTC.

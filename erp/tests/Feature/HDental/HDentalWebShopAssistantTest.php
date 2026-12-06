@@ -497,11 +497,20 @@ final class HDentalWebShopAssistantTest extends TestCase
         $this->assertSame( 'ar', ChatConversation::where( 'token', $token )->value( 'language' ) );
 
         $system = Http::recorded()->first()[ 0 ][ 'systemInstruction' ][ 'parts' ][ 0 ][ 'text' ];
-        $this->assertStringContainsString( 'langue du DERNIER message', $system );
+        $this->assertStringContainsString( 'registre du DERNIER message', $system );
         $this->assertStringContainsString( 'toute ta réponse doit être en arabe', $system );
 
         $french = app( AssistantService::class )->systemPrompt( ChatConversation::where( 'token', $token )->first(), 'Bonjour, vous avez du composite ?' );
         $this->assertStringNotContainsString( 'toute ta réponse doit être en arabe', $french );
+    }
+
+    public function test_darija_and_arabizi_are_answered_in_the_same_register(): void
+    {
+        $this->assertStringContainsString( 'arabizi algérien naturel', AssistantService::languageHint( 'salam khoya, kayen les gants nitrile ? ch7al la boite ?', 'fr' ) );
+        $this->assertStringContainsString( 'arabizi algérien naturel', AssistantService::languageHint( 'wach kayen anesthesie, bghit 10 boites', 'fr' ) );
+        $this->assertStringContainsString( 'darija algérienne (lettres arabes)', AssistantService::languageHint( 'واش كاين القفازات؟ شحال العلبة؟', 'fr' ) );
+        $this->assertStringContainsString( 'toute ta réponse doit être en arabe', AssistantService::languageHint( 'هل لديكم قفازات طبية؟', 'fr' ) );
+        $this->assertSame( '', AssistantService::languageHint( 'Bonjour, avez-vous des gants en taille M ? 3 boîtes', 'fr' ), 'French with numbers is not arabizi.' );
     }
 
     public function test_models_list_keeps_current_text_models_only(): void

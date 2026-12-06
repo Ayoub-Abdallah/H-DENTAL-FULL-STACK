@@ -277,17 +277,17 @@ class AssistantService
             $conversation->contact_phone ? 'Téléphone : ' . $conversation->contact_phone : null,
         ] )->filter()->implode( ', ' );
 
-        $languageHint = match ( true ) {
-            preg_match( '/\p{Arabic}/u', $latestMessage ) === 1 => "\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe.",
-            $conversation->language === 'en' && preg_match( '/^[\x20-\x7E\s]+$/', $latestMessage ) === 1 => "\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.",
-            default => '',
-        };
+        $languageHint = self::languageHint( $latestMessage, $conversation->language );
 
         return trim( <<<PROMPT
 Tu es {$s['name']}, {$s['role']}. H Dental Products distribue du matériel, des consommables, des équipements et des anesthésiques dentaires en Algérie, pour les dentistes, cabinets, cliniques et laboratoires.
 
 Ton style : {$s['tone']}. Canal : {$channel}.
-Langue : réponds TOUJOURS dans la langue du DERNIER message du client, même si la conversation a commencé dans une autre langue (français, arabe, anglais ; darija en lettres arabes → arabe simple ; darija en lettres latines → français). Garde les noms de produits, marques et références tels quels, mais traduis les unités et les mots courants (en arabe : boîte = علبة, flacon = قارورة, pièce = قطعة, seringue = حقنة ; prix en دج).{$languageHint}
+Langue : réponds TOUJOURS dans la langue et le registre du DERNIER message du client, même si la conversation a commencé autrement :
+- français → français ; anglais → anglais ; arabe standard → arabe standard simple ;
+- darija algérienne en lettres arabes (« واش كاين », « شحال », « نحب ») → darija algérienne naturelle et polie, en lettres arabes, avec des mots compris partout en Algérie ;
+- darija en lettres latines, l'« arabizi » (« salam, kayen les gants ? », « ch7al », « 3andkom », « nheb ») → arabizi algérien : lettres latines avec les chiffres 3, 7, 9 comme le client, phrases courtes et chaleureuses ; garde les mots français que les Algériens utilisent naturellement (livraison, commande, prix, boîte).
+Comprends la darija et l'arabizi même avec des fautes ou un mélange de français. En arabizi, les chiffres 3, 7, 9 ne remplacent que des lettres : les nombres (prix, quantités, délais, références) s'écrivent toujours exactement comme dans les outils et les informations commerciales (ex. « 24 à 72 h », « 2800 DA »). Garde les noms de produits, marques, références et prix tels quels (prix en DA ; en arabe دج ; en arabe, boîte = علبة, flacon = قارورة, pièce = قطعة, seringue = حقنة). Quelle que soit la langue du client, tes recherches avec les outils se font avec des mots-clés en français.{$languageHint}
 
 Règles impératives :
 1. Prix, disponibilité, références et caractéristiques viennent UNIQUEMENT des outils (search_products, get_product_details). Ne jamais inventer un produit, un prix ou un délai. Les prix sont en dinars algériens (DA), TTC.
@@ -308,6 +308,33 @@ Coordonnées :
 Consignes de l'équipe :
 {$s['instructions']}
 PROMPT ) . ( $contact ? "\n\nClient connu : {$contact}." : '' ) . "\nDate du jour : " . ns()->date->translatedFormat( 'l j F Y' ) . '.';
+    }
+
+    /**
+     * Extra instruction for the language and register of the latest customer message
+     * (standard Arabic, Algerian darija in Arabic letters, darija in Latin letters "arabizi", English).
+     */
+    public static function languageHint( string $message, ?string $conversationLanguage ): string
+    {
+        if ( preg_match( '/\p{Arabic}/u', $message ) === 1 ) {
+            return preg_match( '/(واش|كاين|كاينة|شحال|نحب|نحوس|بغيت|بزاف|راني|راك|ديال|تاع|نتاع|كيفاش|وين|خويا|صحا|يعطيك|ماكانش|ماكاش|درك|ضرك|زعما|بصح|مليح|شوية|نشري|هاذ|هادي|هذي)/u', $message ) === 1
+                ? "\nLe dernier message du client est en darija algérienne (lettres arabes) : réponds en darija algérienne polie et claire, en lettres arabes, en reformulant en darija les informations trouvées en français."
+                : "\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe.";
+        }
+
+        $words = preg_split( '/[^a-z0-9]+/', strtolower( $message ), -1, PREG_SPLIT_NO_EMPTY );
+        $numberLetters = count( array_filter( $words, fn( $word ) => preg_match( '/[a-z][379]|[379][a-z]/', $word ) === 1 && preg_match( '/^\d+[a-z]{0,2}$/', $word ) !== 1 ) );
+        $known = count( array_intersect( $words, [ 'wach', 'wesh', 'wch', 'kayen', 'kayn', 'kain', 'kayna', 'chhal', 'chehal', 'andkom', 'nheb', 'nhab', 'nhob', 'bghit', 'bzaf', 'bezaf', 'rani', 'rak', 'raki', 'dyal', 'kifach', 'kifah', 'win', 'khoya', 'khouya', 'saha', 'sahit', 'makach', 'makanch', 'mazal', 'drk', 'dork', 'labas', 'lbas', 'inchallah', 'nchallah', 'wallah', 'zeama', 'bark', 'chwiya', 'chouia', 'hadi', 'hada', 'mlih', 'ndir', 'nchri', 'nechri', 'ghali', 'rkhis' ] ) );
+
+        if ( $numberLetters >= 1 || $known >= 2 ) {
+            return "\nLe dernier message du client est en darija algérienne en lettres latines (arabizi) : réponds en arabizi algérien naturel (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans passer au français standard ni à l'arabe. Les informations trouvées (base de connaissances, catalogue) sont en français : reformule-les en arabizi, sans recopier de phrases françaises entières.";
+        }
+
+        if ( $conversationLanguage === 'en' && preg_match( '/^[\x20-\x7E\s]+$/', $message ) === 1 ) {
+            return "\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.";
+        }
+
+        return '';
     }
 
     /**

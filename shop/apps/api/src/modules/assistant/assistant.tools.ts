@@ -53,6 +53,13 @@ const STOP_WORDS = new Set([
   'bonjour', 'bonsoir', 'salut', 'svp', 'stp', 'merci', 'please', 'hello', 'hey', 'hi', 'coucou', 'salam', 'slt', 'bjr', 'cc',
   'ok', 'oui', 'non', 'do', 'you', 'have', 'the', 'is', 'any', 'ca', 'va', 'comment',
   'auriez', 'disponible', 'dispo', 'possible', 'prix', 'combien', 'quel', 'quelle', 'quels', 'quelles',
+  // Darija in Latin letters (arabizi) and in Arabic letters: greetings, questions and fillers, not products.
+  'wach', 'wesh', 'wch', 'kayen', 'kayn', 'kain', 'kayna', 'chhal', 'ch7al', 'sh7al', 'chehal', '3andkom', '3endkom', 'andkom', 'nheb', 'nhab',
+  'nhob', 'bghit', 'bzaf', 'bezaf', 'rani', 'rak', 'raki', 'dyal', 'ta3', 'kifach', 'win', 'khoya', 'khouya', 'saha', 'sahit', 'ya3tik',
+  'makach', 'mazal', 'labas', 'lbas', 'inchallah', 'wallah', 'zeama', 'za3ma', 'chwiya', 'chouia', 'hadi', 'hada', 'mlih', 'ana', 'nta', 'nti',
+  'ndir', 'nchri', 'nechri', 'b9adeh', 'ghali', 'rkhis', 'ya', 'ih', 'eh', 'khti', 'sahbi', 'salamou', 'alaykoum', 'alikoum', 'slm',
+  'واش', 'كاين', 'كاينة', 'شحال', 'عندكم', 'نحب', 'بغيت', 'السلام', 'عليكم', 'سلام', 'مرحبا', 'خويا', 'ممكن', 'من', 'فضلك', 'تاع', 'ديال',
+  'هل', 'لديكم', 'يوجد', 'كم', 'سعر', 'ثمن', 'بزاف', 'صحا', 'يعطيك',
 ]);
 
 /** Lower case without accents ("Anesthésie" → "anesthesie"). */

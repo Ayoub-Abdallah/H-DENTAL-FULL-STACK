@@ -135,6 +135,19 @@ assert(first.json.reply.products.length > 0 && first.json.reply.products[0].url.
 const system = geminiRequests[0].systemInstruction.parts[0].text;
 assert(system.includes('Tu es Lina') && system.includes('Oran') && system.includes('update_order_request'), 'the system prompt uses the POS persona, company and order rules');
 
+// Darija (Arabic letters), arabizi (Latin letters) and standard Arabic: the answer follows the customer's register
+const lang = (await chat('/session', { method: 'POST', body: { page_url: `${base}/`, language: 'fr' } })).json.token;
+const promptFor = async (message) => {
+  script.push([{ text: 'ok' }]);
+  await chat('/message', { method: 'POST', body: { token: lang, message, language: 'fr' } });
+  return geminiRequests[geminiRequests.length - 1].systemInstruction.parts[0].text;
+};
+assert((await promptFor('salam khoya, kayen les gants nitrile ? ch7al la boite ?')).includes('arabizi algérien naturel'), 'arabizi (darija in Latin letters) gets an answer in arabizi');
+assert((await promptFor('واش كاين القفازات؟ شحال العلبة؟')).includes('darija algérienne (lettres arabes)'), 'darija in Arabic letters gets an answer in darija');
+const msa = await promptFor('هل لديكم قفازات طبية؟');
+assert(msa.includes('toute ta réponse doit être en arabe') && !msa.includes('darija algérienne (lettres arabes) :'), 'standard Arabic gets an answer in Arabic');
+assert(!(await promptFor('Bonjour, avez-vous des gants ?')).includes('arabizi algérien naturel'), 'French is not mistaken for arabizi');
+
 // Order taken by the assistant = a real shop order
 script.push(
   [{ functionCall: { name: 'create_order_request', args: { customer_name: 'Dr Test Assistant', phone: '0550 12 34 56', wilaya: 'Oran', address: '12 rue des Tests', items: [{ reference: sample.sku, quantity: 2 }] } } }],
@@ -196,6 +209,8 @@ await sleep(300);
 const calls = geminiRequests.length;
 const offline = await chat('/message', { method: 'POST', body: { token, message: 'Quels sont les délais de livraison ?', language: 'fr' } });
 assert(offline.json.reply.content.includes('58 wilayas') && geminiRequests.length === calls, 'without a Gemini key the assistant answers from the knowledge base');
+const offlineDarija = await chat('/message', { method: 'POST', body: { token: lang, message: `salam, kayen ${sample.name.split(' ')[0]} ?`, language: 'fr' } });
+assert(offlineDarija.json.reply.content.includes(sample.name.split(' ')[0]) && geminiRequests.length === calls, 'without Gemini, an arabizi question still finds the products');
 await call('/api/integration/assistant/settings', { method: 'POST', body: { settings: { enabled: false } } });
 await sleep(300);
 const disabled = await chat('/message', { method: 'POST', body: { token, message: 'Bonjour', language: 'fr' } });
