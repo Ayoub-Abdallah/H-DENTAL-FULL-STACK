@@ -77,8 +77,6 @@ class Services {
       PATH: `${this.php};${this.maria};${process.env.PATH || ''}`,
       PHPRC: path.dirname(this.phpIni),
       LARAVEL_STORAGE_PATH: this.storage,
-      APP_SERVICES_CACHE: path.join(this.data, 'cache', 'services.php'),
-      APP_PACKAGES_CACHE: path.join(this.data, 'cache', 'packages.php'),
       ...extra,
     };
   }
@@ -384,7 +382,10 @@ class Services {
       const page = await this.httpGet(`http://127.0.0.1:${HTTP_PORT}/sign-in`).catch(() => null);
       // 200 = sign-in page; 302 = NexoPOS setup wizard (installation without shipped data).
       if (page && (page.status === 200 || page.status === 302)) return page;
-      if (Date.now() - started > timeoutMs) throw new Error('Le POS ne répond pas. Consultez les journaux dans C:\\ProgramData\\H Dental POS\\logs.');
+      if (Date.now() - started > timeoutMs) {
+        this.log(`Dernière réponse de /sign-in : ${page ? `${page.status} ${page.body.slice(0, 1500)}` : 'aucune'}`);
+        throw new Error('Le POS ne répond pas. Consultez les journaux dans C:\\ProgramData\\H Dental POS\\logs.');
+      }
       await new Promise((r) => setTimeout(r, 700));
     }
   }
