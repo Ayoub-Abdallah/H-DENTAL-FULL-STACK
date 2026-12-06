@@ -136,16 +136,21 @@ Cloudflare creates the DNS record and the HTTPS certificate automatically.
 
 Then submit `https://hdentalproducts.dz/sitemap.xml` in Google Search Console (https://search.google.com/search-console) so your products show up in Google.
 
-## E. Connect the H Dental POS (orders, stock, assistant chat)
+## E. Connect the H Dental POS (orders, stock, catalogue, assistant)
 
-The POS pulls new orders every minute and pushes stock and prices of the products you link, so it works even when the POS is only on the shop's local network. The chat and instant order notifications need the POS reachable in HTTPS.
+Everything is driven from the POS, which only needs Internet access: it pulls new orders and assistant conversations every minute and pushes stock, the products you publish, and the assistant settings. The assistant itself (site chat and WhatsApp) runs here, on Cloudflare, so it answers 24/7 even when the POS computer is off.
 
 1. In the POS, **Boutique en ligne → Connexion boutique**: enter the shop address, click **Générer** to create the integration key, then **Enregistrer**.
-2. In GitHub (**Settings → Secrets and variables → Actions**), add the secret `POS_API_KEY` with that same key. If the POS has a public HTTPS address, also add `POS_WEBHOOK_URL` = `https://<pos-address>/api/hdental/public/webshop/webhook` (shown on the same POS page).
-3. For the chat on the storefront, add two **variables** (not secrets): `VITE_POS_URL` = `https://<pos-address>` and `VITE_POS_CHAT_KEY` = the key shown in **POS → Assistant IA → Réglages → Chat du site**. In that POS page, put the shop address in **Sites autorisés**, and set **Lien des fiches produit** to `https://hdentalproducts.dz/ref/{sku}`.
-4. Run the **Deploy to Cloudflare** workflow (or push to `main`), then click **Tester** in the POS connection page and link products in **Boutique en ligne → Produits en ligne**.
+2. In GitHub (**Settings → Secrets and variables → Actions**), add the secret `POS_API_KEY` with that same key, then run the **Deploy to Cloudflare** workflow (or push to `main`). From the POS folder, this copies the key without displaying it and redeploys:
+   ```bash
+   docker exec -u www-data nexopos_app php artisan tinker --execute 'echo app(App\Services\HDental\WebShopService::class)->apiKey();' 2>/dev/null | tail -n1 | gh secret set POS_API_KEY -R <owner>/<repo> && gh workflow run deploy.yml -R <owner>/<repo> -f "task=deploy-only"
+   ```
+3. Click **Tester** in the POS connection page. Then publish products in **Boutique en ligne → Catalogue en ligne**.
+4. Assistant: in **POS → Assistant IA → Réglages**, add the Gemini key, enable the assistant and save: the settings and the knowledge base are sent to the shop, and the chat bubble appears on the site. For WhatsApp, declare the webhook address shown in that page (`https://<shop>/api/whatsapp/webhook`) in Meta.
 
-Check the link locally with `npm run test:integration` (needs `POS_API_KEY` in `.dev.vars`).
+Optional: `POS_WEBHOOK_URL` = `https://<pos-address>/api/hdental/public/webshop/webhook` makes new orders appear instantly when the POS is reachable in HTTPS (otherwise within a minute).
+
+Check the link locally with `npm run test:integration` and the assistant with `npm run dev:test` + `npm run test:assistant` (both need `POS_API_KEY` in `.dev.vars`).
 
 ---
 
@@ -159,7 +164,6 @@ Check the link locally with `npm run test:integration` (needs `POS_API_KEY` in `
 | `APP_URL` | secret | Public address of the shop, for links in e-mails and the sitemap. |
 | `POS_API_KEY` | secret | Integration key shared with the H Dental POS (24+ characters). Without it the `/api/integration` endpoints answer 503. |
 | `POS_WEBHOOK_URL` | secret or variable | POS address that receives new orders instantly. Optional (the POS also pulls every minute). |
-| `VITE_POS_URL`, `VITE_POS_CHAT_KEY` | variables (build) | Show the POS assistant chat on the storefront. Optional. |
 | `MAIL_PROVIDER` | optional | Forces a provider: `resend`, `brevo`, `cloudflare`, or `console` (prints e-mails in the terminal, local development). Auto-detected otherwise. |
 | `DB`, `MEDIA` | `wrangler.jsonc` | D1 database and R2 bucket. Filled in by `npm run provision`. |
 | `APP_NAME`, `CORS_ORIGIN` | `wrangler.jsonc` → `vars` | Shop name; leave `CORS_ORIGIN` as `*`. |

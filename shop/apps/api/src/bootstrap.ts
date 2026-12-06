@@ -10,6 +10,8 @@ export async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error', 'warn'],
     bodyParser: false,
+    // Keeps req.rawBody: the WhatsApp webhook signature is computed on the exact bytes Meta sent.
+    rawBody: true,
   });
   app.useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('api', { exclude: ['sitemap.xml'] });

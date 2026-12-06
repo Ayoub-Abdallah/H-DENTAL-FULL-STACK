@@ -5,11 +5,21 @@
                 <span v-if="settings && settings.ready" class="hd-badge green"><span class="hd-dot bg-current !w-1.5 !h-1.5"></span> En ligne</span>
                 <span v-else-if="settings && settings.enabled" class="hd-badge orange">Mode simplifié (sans clé API)</span>
                 <span v-else-if="settings" class="hd-badge gray">Désactivé</span>
+                <span v-if="settings && settings.hosted" class="hd-badge blue"><i class="las la-cloud"></i> Hébergé avec la boutique</span>
             </template>
             <template #actions>
                 <button type="button" class="hd-btn primary" :disabled="saving || ! form" @click="save"><i class="las la-save"></i> Enregistrer</button>
             </template>
         </hd-page-header>
+
+        <div v-if="settings && settings.hosted_error" class="hd-card p-4 mb-5 flex items-start gap-3 border-l-4 !border-l-[#f59e0b]">
+            <i class="las la-exclamation-triangle text-[22px] text-[#f59e0b] shrink-0"></i>
+            <div class="text-[13.5px]"><span class="font-semibold hd-navy">La boutique n'a pas encore reçu les derniers réglages :</span> {{ settings.hosted_error }}</div>
+        </div>
+        <div v-else-if="settings && settings.hosted" class="hd-card p-4 mb-5 flex items-start gap-3">
+            <i class="las la-cloud text-[22px] text-[#0f5ffd] shrink-0"></i>
+            <div class="text-[13.5px] hd-muted">L'assistant fonctionne en ligne avec la boutique (<a :href="settings.shop_url" target="_blank" rel="noopener" class="hd-link">{{ settings.shop_url }}</a>), 24 h/24, même quand le POS est éteint. Ce que vous enregistrez ici lui est envoyé ; les conversations arrivent dans la boîte de réception du POS.</div>
+        </div>
 
         <div v-if="! form" class="py-24"><hd-spinner :size="34"></hd-spinner></div>
         <div v-else class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_420px] gap-5 items-start">
@@ -104,18 +114,22 @@
                                 <div class="hd-segment w-full"><button type="button" class="flex-1 justify-center" :class="{ active: form.widget_position === 'left' }" @click="form.widget_position = 'left'">Gauche</button><button type="button" class="flex-1 justify-center" :class="{ active: form.widget_position === 'right' }" @click="form.widget_position = 'right'">Droite</button></div>
                             </div>
                         </div>
-                        <div>
+                        <div v-if="! settings.hosted">
                             <label class="hd-label" for="w-origins">Sites autorisés</label>
                             <textarea id="w-origins" rows="2" class="hd-textarea font-mono text-[12.5px]" v-model="form.widget_origins" placeholder="https://hdentalproducts.dz&#10;https://www.hdentalproducts.dz"></textarea>
                             <p class="hd-help">Un site par ligne. Vide = tout site connaissant la clé (déconseillé en production).</p>
                         </div>
-                        <div>
+                        <div v-if="! settings.hosted">
                             <label class="hd-label" for="w-product-url">Lien des fiches produit</label>
                             <input id="w-product-url" class="hd-input font-mono text-[12.5px]" v-model.trim="form.product_url_template" placeholder="https://hdentalproducts.dz/produits/{sku}" />
                             <p class="hd-help">Les cartes produits du chat pointent vers le site. {sku} = référence du produit en ligne associé, {slug} = nom du produit.</p>
                         </div>
                     </div>
-                    <div class="hd-card p-6">
+                    <div v-if="settings.hosted" class="hd-card p-6">
+                        <h2 class="hd-card-title mb-1"><i class="las la-check-circle text-[#16a34a]"></i> Chat intégré à la boutique</h2>
+                        <p class="hd-card-subtitle">La bulle de chat s'affiche sur toutes les pages de <a :href="settings.shop_url" target="_blank" rel="noopener" class="hd-link">{{ settings.shop_url }}</a> dès que « Chat du site activé » est coché. Aucun code à installer ; les fiches produit s'ouvrent directement sur la boutique.</p>
+                    </div>
+                    <div v-else class="hd-card p-6">
                         <h2 class="hd-card-title mb-1"><i class="las la-code"></i> Code à intégrer</h2>
                         <p class="hd-card-subtitle mb-4">À coller une fois dans la page de la boutique, juste avant &lt;/body&gt;.</p>
                         <div class="relative">
@@ -172,7 +186,8 @@
                         <div class="flex gap-2 mb-4"><input class="hd-input font-mono text-[12.5px]" :value="settings.whatsapp_webhook_url" readonly /><button type="button" class="hd-btn icon" title="Copier" @click="copyText( settings.whatsapp_webhook_url )"><i class="las la-copy"></i></button></div>
                         <label class="hd-label">Jeton de vérification</label>
                         <div class="flex gap-2"><input class="hd-input font-mono text-[12.5px]" :value="settings.wa_verify_token" readonly /><button type="button" class="hd-btn icon" title="Copier" @click="copyText( settings.wa_verify_token )"><i class="las la-copy"></i></button><button type="button" class="hd-btn icon" title="Régénérer" @click="regenerate( 'wa_verify_token' )"><i class="las la-redo-alt"></i></button></div>
-                        <p class="hd-help mt-3">Le POS doit être accessible en HTTPS depuis Internet pour recevoir les messages WhatsApp.</p>
+                        <p v-if="settings.hosted" class="hd-help mt-3">Les messages WhatsApp arrivent sur la boutique en ligne : rien à ouvrir sur le POS. Enregistrez d'abord les réglages, puis déclarez cette adresse dans Meta.</p>
+                        <p v-else class="hd-help mt-3">Le POS doit être accessible en HTTPS depuis Internet pour recevoir les messages WhatsApp.</p>
                     </div>
                 </div>
             </div>
@@ -292,7 +307,7 @@ export default {
                     delete payload[ key ];
                 }
             });
-            [ 'ready', 'whatsapp_webhook_url', 'whatsapp_ready', 'widget_script_url', 'widget_snippet', 'knowledge_count', 'widget_key', 'wa_verify_token' ].forEach( key => delete payload[ key ] );
+            [ 'ready', 'whatsapp_webhook_url', 'whatsapp_ready', 'widget_script_url', 'widget_snippet', 'knowledge_count', 'widget_key', 'wa_verify_token', 'hosted', 'shop_url', 'hosted_error' ].forEach( key => delete payload[ key ] );
             Object.keys( payload ).filter( key => key.startsWith( 'has_' ) || key.endsWith( '_hint' ) ).forEach( key => delete payload[ key ] );
             return payload;
         },

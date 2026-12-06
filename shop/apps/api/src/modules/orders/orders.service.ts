@@ -36,6 +36,8 @@ export function mapOrder(o: Record<string, any>, items: Record<string, any>[] = 
     itemCount: o.item_count ?? items.reduce((s, i) => s + i.quantity, 0),
     userId: o.user_id,
     locale: o.locale,
+    source: o.source ?? 'web',
+    conversationToken: o.conversation_token ?? null,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     items: items.map((i) => ({

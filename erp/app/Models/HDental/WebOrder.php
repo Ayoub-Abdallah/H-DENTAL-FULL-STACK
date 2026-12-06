@@ -64,8 +64,12 @@ class WebOrder extends NsModel
         return $this->belongsTo( ChatConversation::class, 'conversation_id' );
     }
 
+    /**
+     * The order exists on the online shop (placed on the site, or taken there by the hosted
+     * assistant): its status changes are pushed back to the shop.
+     */
     public function isFromWeb(): bool
     {
-        return $this->source === self::SOURCE_WEB;
+        return $this->source === self::SOURCE_WEB || $this->web_id !== null;
     }
 }

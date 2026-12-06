@@ -31,7 +31,8 @@ export class IntegrationService {
   async ordersSince(updatedSince: string | undefined, limit: number) {
     const since = updatedSince && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(updatedSince) ? updatedSince.replace('T', ' ') : '1970-01-01 00:00:00';
     const rows = await this.db.all(
-      `SELECT * FROM orders WHERE updated_at >= ? ORDER BY updated_at ASC, id ASC LIMIT ?`,
+      `SELECT o.*, c.token AS conversation_token FROM orders o LEFT JOIN chat_conversations c ON c.id = o.conversation_id
+        WHERE o.updated_at >= ? ORDER BY o.updated_at ASC, o.id ASC LIMIT ?`,
       [since, Math.min(Math.max(limit, 1), 200)],
     );
     if (!rows.length) return { data: [], nextCursor: since };

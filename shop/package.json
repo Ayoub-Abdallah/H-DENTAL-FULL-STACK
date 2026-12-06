@@ -2,7 +2,7 @@
   "name": "hdental-products",
   "private": true,
   "version": "1.0.0",
-  "description": "H Dental Products — e-commerce platform for dental equipment, materials and anesthesia. NestJS API + React storefront on Cloudflare Workers, D1 and R2.",
+  "description": "H Dental Products \u2014 e-commerce platform for dental equipment, materials and anesthesia. NestJS API + React storefront on Cloudflare Workers, D1 and R2.",
   "workspaces": [
     "apps/api",
     "apps/web"
@@ -21,7 +21,9 @@
     "provision": "node scripts/provision.mjs",
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
-    "test:integration": "node scripts/test-integration.mjs"
+    "test:integration": "node scripts/test-integration.mjs",
+    "test:assistant": "node scripts/test-assistant.mjs",
+    "dev:test": "npm run build:api && wrangler dev --var GEMINI_BASE_URL:http://127.0.0.1:8799/gemini --var WHATSAPP_GRAPH_URL:http://127.0.0.1:8799/graph"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

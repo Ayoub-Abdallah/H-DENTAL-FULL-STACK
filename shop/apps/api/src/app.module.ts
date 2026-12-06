@@ -8,6 +8,7 @@ import { MediaModule } from './modules/media/media.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { IntegrationModule } from './modules/integration/integration.module.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { IntegrationModule } from './modules/integration/integration.module.js';
     ContentModule,
     AdminModule,
     IntegrationModule,
+    AssistantModule,
   ],
 })
 export class AppModule {}

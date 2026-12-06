@@ -5,6 +5,7 @@ namespace App\Services\HDental;
 use App\Exceptions\NotAllowedException;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\HDental\ChatConversation;
 use App\Models\HDental\CustomerProfile;
 use App\Models\HDental\Invoice;
 use App\Models\HDental\WebListing;
@@ -12,8 +13,11 @@ use App\Models\HDental\WebOrder;
 use App\Models\Product;
 use App\Models\ProductUnitQuantity;
 use App\Services\CustomerService;
+use App\Services\HDental\Assistant\HostedAssistant;
 use Carbon\Carbon;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -142,10 +146,21 @@ class WebShopService
      */
     public function sync( bool $forceStock = false ): array
     {
-        $summary = [ 'orders' => 0, 'new' => 0, 'catalog' => null, 'stock' => null, 'retried' => 0 ];
+        $summary = [ 'orders' => 0, 'new' => 0, 'assistant' => null, 'catalog' => null, 'stock' => null, 'retried' => 0 ];
 
         try {
             $summary[ 'retried' ] = $this->retryPendingPushes();
+
+            /**
+             * Conversations first: orders taken by the assistant are then linked to them.
+             * An assistant error is recorded on its own and does not stop the orders.
+             */
+            try {
+                $summary[ 'assistant' ] = app( HostedAssistant::class )->sync();
+            } catch ( Throwable ) {
+                $summary[ 'assistant' ] = null;
+            }
+
             [ $summary[ 'orders' ], $summary[ 'new' ] ] = $this->pullOrders();
 
             $summary[ 'catalog' ] = app( WebCatalogService::class )->push();
@@ -157,7 +172,7 @@ class WebShopService
             ns()->option->set( 'hd_webshop_last_sync_at', ns()->date->toDateTimeString() );
             ns()->option->set( 'hd_webshop_last_error', '' );
         } catch ( Throwable $exception ) {
-            ns()->option->set( 'hd_webshop_last_error', Str::limit( $exception->getMessage(), 300 ) );
+            ns()->option->set( 'hd_webshop_last_error', Str::limit( $this->explain( $exception ), 300 ) );
 
             throw $exception;
         }
@@ -180,7 +195,7 @@ class WebShopService
 
             foreach ( $orders as $payload ) {
                 $existed = WebOrder::where( 'number', $payload[ 'number' ] ?? '' )->exists();
-                $this->upsert( $payload );
+                $this->upsert( $payload, in_array( $payload[ 'source' ] ?? '', [ WebOrder::SOURCE_ASSISTANT, WebOrder::SOURCE_WHATSAPP ], true ) ? $payload[ 'source' ] : WebOrder::SOURCE_WEB );
                 $received++;
                 $new += $existed ? 0 : 1;
             }
@@ -254,6 +269,10 @@ class WebShopService
                 $order->status = $payload[ 'status' ];
             }
 
+            if ( ! empty( $payload[ 'conversationToken' ] ) && ! $order->conversation_id ) {
+                $order->conversation_id = ChatConversation::where( 'token', $payload[ 'conversationToken' ] )->value( 'id' );
+            }
+
             $isNew = ! $order->exists;
             $order->save();
 
@@ -293,7 +312,9 @@ class WebShopService
             return null;
         }
 
-        return $this->upsert( $data[ 'order' ] );
+        $source = $data[ 'order' ][ 'source' ] ?? WebOrder::SOURCE_WEB;
+
+        return $this->upsert( $data[ 'order' ], in_array( $source, [ WebOrder::SOURCE_ASSISTANT, WebOrder::SOURCE_WHATSAPP ], true ) ? $source : WebOrder::SOURCE_WEB );
     }
 
     /**
@@ -368,7 +389,10 @@ class WebShopService
 
     public function retryPendingPushes(): int
     {
-        $pending = WebOrder::whereNotNull( 'push_error' )->where( 'source', WebOrder::SOURCE_WEB )->limit( 20 )->get();
+        $pending = WebOrder::whereNotNull( 'push_error' )
+            ->where( fn( $query ) => $query->where( 'source', WebOrder::SOURCE_WEB )->orWhereNotNull( 'web_id' ) )
+            ->limit( 20 )
+            ->get();
 
         foreach ( $pending as $order ) {
             $this->pushStatus( $order, null, false );
@@ -437,7 +461,14 @@ class WebShopService
      */
     public function productMatches(): Collection
     {
-        $webProducts = collect( $this->client()->get( 'products' )->throw()->json() ?? [] );
+        try {
+            $webProducts = collect( $this->client()->get( 'products' )->throw()->json() ?? [] );
+        } catch ( NotAllowedException $exception ) {
+            throw $exception;
+        } catch ( Throwable $exception ) {
+            throw new NotAllowedException( $this->explain( $exception ) );
+        }
+
         $posProducts = Product::with( 'unit_quantities' )->excludeVariations()->get();
 
         return $webProducts->map( function ( $web ) use ( $posProducts ) {
@@ -616,6 +647,29 @@ class WebShopService
         $profile->save();
 
         return $customer;
+    }
+
+    /**
+     * Error of a call to the shop, in words the team can act on.
+     */
+    public function explain( Throwable $exception ): string
+    {
+        if ( $exception instanceof ConnectionException ) {
+            return __( 'La boutique est injoignable (réseau ou adresse incorrecte). Nouvel essai à la prochaine synchronisation.' );
+        }
+
+        if ( $exception instanceof RequestException ) {
+            $code = (string) $exception->response->json( 'code', '' );
+
+            return match ( true ) {
+                $code === 'INTEGRATION_DISABLED' => __( 'La boutique n\'a pas encore la clé d\'intégration : ajoutez-la comme secret POS_API_KEY sur GitHub (dépôt de la boutique), puis redéployez.' ),
+                $exception->response->status() === 401 => __( 'La boutique a refusé la clé d\'intégration : elle doit être identique dans le POS et dans le secret POS_API_KEY de la boutique.' ),
+                $exception->response->serverError() => sprintf( __( 'La boutique a répondu par une erreur (%d). Nouvel essai à la prochaine synchronisation.' ), $exception->response->status() ),
+                default => sprintf( __( 'La boutique a refusé la demande : %s' ), (string) $exception->response->json( 'message', $exception->response->status() ) ),
+            };
+        }
+
+        return $exception->getMessage();
     }
 
     /**

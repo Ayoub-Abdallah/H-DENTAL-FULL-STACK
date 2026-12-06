@@ -12,11 +12,13 @@ use App\Services\HDental\Assistant\AssistantAnalytics;
 use App\Services\HDental\Assistant\AssistantService;
 use App\Services\HDental\Assistant\AssistantSettings;
 use App\Services\HDental\Assistant\GeminiClient;
+use App\Services\HDental\Assistant\HostedAssistant;
 use App\Services\HDental\Assistant\KnowledgeBase;
 use App\Services\HDental\Assistant\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 /**
  * Administration of the AI assistant: settings, knowledge base,
@@ -32,12 +34,15 @@ class AssistantController extends DashboardController
         protected GeminiClient $gemini,
         protected KnowledgeBase $knowledge,
         protected WhatsAppService $whatsApp,
+        protected HostedAssistant $hosted,
     ) {
         // ...
     }
 
     public function summary()
     {
+        $this->hosted->pullThrottled();
+
         return [
             'attention' => ChatConversation::where( 'needs_attention', true )->where( 'channel', '!=', ChatConversation::CHANNEL_TEST )->count(),
             'human' => ChatConversation::where( 'status', ChatConversation::STATUS_HUMAN )->count(),
@@ -48,9 +53,14 @@ class AssistantController extends DashboardController
 
     public function settings()
     {
+        $hosted = $this->hosted->isActive();
+
         return array_merge( $this->settings->forAdmin(), [
             'ready' => $this->settings->isReady(),
-            'whatsapp_webhook_url' => $this->whatsApp->webhookUrl(),
+            'hosted' => $hosted,
+            'shop_url' => $hosted ? $this->hosted->shopUrl() : null,
+            'hosted_error' => $hosted ? ( ns()->option->get( 'hd_ai_hosted_error' ) ?: null ) : null,
+            'whatsapp_webhook_url' => $hosted ? $this->hosted->whatsappWebhookUrl() : $this->whatsApp->webhookUrl(),
             'whatsapp_ready' => $this->whatsApp->isEnabled(),
             'widget_script_url' => asset( 'hdental-chat.js' ),
             'widget_snippet' => $this->widgetSnippet(),
@@ -107,6 +117,20 @@ class AssistantController extends DashboardController
 
         $this->settings->save( $data );
 
+        if ( $this->hosted->isActive() ) {
+            try {
+                $this->hosted->pushSettings( true );
+            } catch ( Throwable $exception ) {
+                ns()->option->set( 'hd_ai_hosted_error', $this->webShopError( $exception ) );
+
+                return response()->json( [
+                    'status' => 'error',
+                    'message' => __( 'Paramètres enregistrés dans le POS, mais pas encore sur la boutique : ' ) . $this->webShopError( $exception ),
+                    'data' => $this->settings(),
+                ], 422 );
+            }
+        }
+
         if ( ! empty( $data[ 'enabled' ] ) && $this->settings->secret( 'api_key' ) === '' ) {
             return $this->success( __( 'Paramètres enregistrés. Sans clé API, l\'assistant répond en mode simplifié (catalogue et base de connaissances).' ), $this->settings() );
         }
@@ -118,6 +142,14 @@ class AssistantController extends DashboardController
     {
         $data = $request->validate( [ 'key' => 'required|in:widget_key,wa_verify_token' ] );
         $this->settings->regenerate( $data[ 'key' ] );
+
+        if ( $this->hosted->isActive() ) {
+            try {
+                $this->hosted->pushSettings( true );
+            } catch ( Throwable $exception ) {
+                ns()->option->set( 'hd_ai_hosted_error', $this->webShopError( $exception ) );
+            }
+        }
 
         return $this->success( $data[ 'key' ] === 'widget_key'
             ? __( 'Nouvelle clé du widget générée : mettez à jour le code intégré au site.' )
@@ -142,6 +174,32 @@ class AssistantController extends DashboardController
             'token' => 'nullable|string|max:64',
         ] );
 
+        if ( $this->hosted->isActive() ) {
+            $result = $this->hosted->playground( $data[ 'message' ], $data[ 'token' ] ?? null );
+            $reply = $result[ 'reply' ] ?? null;
+            $trace = $reply ? $this->traceFrom( (array) ( $reply[ 'parts' ] ?? [] ) ) : [];
+
+            return [
+                'token' => $result[ 'token' ],
+                'reply' => $reply ? [
+                    'id' => 'h' . $reply[ 'id' ],
+                    'role' => 'assistant',
+                    'content' => $reply[ 'content' ],
+                    'products' => $reply[ 'products' ] ?? [],
+                    'author' => null,
+                    'delivery_status' => null,
+                    'error' => ! empty( $reply[ 'error' ] ) && $reply[ 'error' ] !== 'mode-sans-cle' ? $reply[ 'error' ] : null,
+                    'offline' => ( $reply[ 'error' ] ?? null ) === 'mode-sans-cle',
+                    'tokens' => 0,
+                    'latency_ms' => 0,
+                    'tools' => collect( $trace )->pluck( 'name' )->values(),
+                    'created_at' => $reply[ 'created_at' ] ?? now()->toDateTimeString(),
+                ] : null,
+                'trace' => $trace,
+                'mode' => $result[ 'mode' ] ?? 'ai',
+            ];
+        }
+
         $conversation = ! empty( $data[ 'token' ] )
             ? ChatConversation::where( 'token', $data[ 'token' ] )->where( 'channel', ChatConversation::CHANNEL_TEST )->first()
             : null;
@@ -162,7 +220,7 @@ class AssistantController extends DashboardController
 
     public function testWhatsApp()
     {
-        $details = $this->whatsApp->check();
+        $details = $this->hosted->isActive() ? $this->hosted->checkWhatsApp() : $this->whatsApp->check();
 
         return $this->success( sprintf( __( 'Numéro WhatsApp connecté : %s' ), $details[ 'display_phone_number' ] ?? $details[ 'verified_name' ] ?? '—' ), $details );
     }
@@ -190,26 +248,27 @@ class AssistantController extends DashboardController
     {
         $article = $this->knowledge->save( $this->validateArticle( $request ) );
 
-        return $this->success( __( 'Article ajouté à la base de connaissances.' ), $this->article( $article ) );
+        return $this->success( __( 'Article ajouté à la base de connaissances.' ) . $this->pushKnowledgeQuietly(), $this->article( $article ) );
     }
 
     public function knowledgeUpdate( Request $request, KbArticle $article )
     {
         $article = $this->knowledge->save( $this->validateArticle( $request ), $article );
 
-        return $this->success( __( 'Article mis à jour.' ), $this->article( $article ) );
+        return $this->success( __( 'Article mis à jour.' ) . $this->pushKnowledgeQuietly(), $this->article( $article ) );
     }
 
     public function knowledgeDestroy( KbArticle $article )
     {
         $article->delete();
 
-        return $this->success( __( 'Article supprimé.' ) );
+        return $this->success( __( 'Article supprimé.' ) . $this->pushKnowledgeQuietly() );
     }
 
     public function knowledgeStarter()
     {
         $count = $this->knowledge->importStarter();
+        $this->pushKnowledgeQuietly();
 
         return $this->success( $count > 0
             ? sprintf( __( '%d article(s) modèle(s) ajouté(s) : adaptez-les à vos conditions.' ), $count )
@@ -218,6 +277,8 @@ class AssistantController extends DashboardController
 
     public function conversations( Request $request )
     {
+        $this->hosted->pullThrottled();
+
         $query = ChatConversation::query()
             ->where( 'channel', '!=', ChatConversation::CHANNEL_TEST )
             ->when( $request->query( 'channel' ), fn( $query, $channel ) => $query->where( 'channel', $channel ) )
@@ -244,6 +305,8 @@ class AssistantController extends DashboardController
 
     public function showConversation( ChatConversation $conversation )
     {
+        $this->hosted->pullThrottled();
+
         $messages = ChatMessage::with( 'author' )
             ->where( 'conversation_id', $conversation->id )
             ->orderBy( 'id' )
@@ -263,6 +326,20 @@ class AssistantController extends DashboardController
 
         if ( ! $this->canReply( $conversation ) ) {
             throw new NotAllowedException( __( 'Plus de 24 h depuis le dernier message du client : WhatsApp n\'autorise plus de réponse libre.' ) );
+        }
+
+        if ( $this->hosted->isActive() ) {
+            $message = $this->hosted->reply( $conversation, $data[ 'message' ], (int) Auth::id(), Auth::user()?->username );
+
+            if ( $message->delivery_status === 'failed' ) {
+                return response()->json( [
+                    'status' => 'error',
+                    'message' => $message->error ?: __( 'Le message n\'a pas pu être envoyé sur WhatsApp.' ),
+                    'data' => $this->message( $message->fresh( 'author' ) ),
+                ], 422 );
+            }
+
+            return $this->success( __( 'Réponse envoyée.' ), $this->message( $message->fresh( 'author' ) ) );
         }
 
         $message = $this->assistant->agentReply( $conversation, $data[ 'message' ], (int) Auth::id() );
@@ -288,6 +365,10 @@ class AssistantController extends DashboardController
             'status' => 'nullable|in:bot,human,closed',
             'needs_attention' => 'nullable|boolean',
         ] );
+
+        if ( $this->hosted->isActive() && ( isset( $data[ 'status' ] ) || array_key_exists( 'needs_attention', $data ) ) ) {
+            $this->hosted->setStatus( $conversation, $data[ 'status' ] ?? null, isset( $data[ 'needs_attention' ] ) ? (bool) $data[ 'needs_attention' ] : null );
+        }
 
         if ( isset( $data[ 'status' ] ) ) {
             $conversation->status = $data[ 'status' ];
@@ -341,6 +422,29 @@ class AssistantController extends DashboardController
             'title.required' => __( 'Le titre est obligatoire.' ),
             'content.required' => __( 'Le contenu est obligatoire.' ),
         ] );
+    }
+
+    /**
+     * Sends the knowledge base to the hosted assistant; returns a note to append to the message when it failed.
+     */
+    protected function pushKnowledgeQuietly(): string
+    {
+        if ( ! $this->hosted->isActive() ) {
+            return '';
+        }
+
+        try {
+            $this->hosted->pushKnowledge();
+
+            return '';
+        } catch ( Throwable $exception ) {
+            return ' ' . __( 'La boutique sera mise à jour à la prochaine synchronisation : ' ) . $this->webShopError( $exception );
+        }
+    }
+
+    protected function webShopError( Throwable $exception ): string
+    {
+        return app( \App\Services\HDental\WebShopService::class )->explain( $exception );
     }
 
     protected function canReply( ChatConversation $conversation ): bool
@@ -412,7 +516,7 @@ class AssistantController extends DashboardController
             'role' => $message->role,
             'content' => $message->content,
             'products' => $message->products ?? [],
-            'author' => $message->author?->username,
+            'author' => $message->author?->username ?? $message->author_name,
             'delivery_status' => $message->delivery_status,
             'error' => $message->error && $message->error !== 'mode-sans-cle' ? $message->error : null,
             'offline' => $message->error === 'mode-sans-cle',
@@ -430,7 +534,16 @@ class AssistantController extends DashboardController
      */
     protected function trace( ChatMessage $message ): array
     {
-        return collect( $message->parts ?? [] )
+        return $this->traceFrom( $message->parts ?? [] );
+    }
+
+    /**
+     * @param  array<int, mixed>                                $parts model turns (Gemini format)
+     * @return array<int, array{name: string, args: mixed}>
+     */
+    protected function traceFrom( array $parts ): array
+    {
+        return collect( $parts )
             ->where( 'role', 'model' )
             ->flatMap( fn( $turn ) => $turn[ 'parts' ] ?? [] )
             ->filter( fn( $part ) => isset( $part[ 'functionCall' ] ) )

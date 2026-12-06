@@ -9,7 +9,6 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Services\HDental\Assistant\AssistantSettings;
 use App\Services\HDental\Assistant\GeminiClient;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -593,14 +592,6 @@ class WebCatalogService
 
     protected function shopError( Throwable $exception ): string
     {
-        if ( $exception instanceof RequestException ) {
-            $message = $exception->response->json( 'message' );
-
-            if ( is_string( $message ) && $message !== '' ) {
-                return sprintf( __( 'La boutique a refusé l\'envoi : %s' ), $message );
-            }
-        }
-
-        return $exception->getMessage();
+        return $this->shop->explain( $exception );
     }
 }

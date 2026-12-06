@@ -76,7 +76,19 @@ export default {
         return { rows: [] as any[], meta: null as any, loading: false, loaded: false, search: '', page: 1, activeTab: this.initialTab };
     },
     watch: {
-        query: { deep: true, handler() { this.reload(); } },
+        /**
+         * Pages pass filters as inline objects (:query="{ scope }"): every re-render of the page
+         * creates a new object. Reload only when a filter value really changed, otherwise
+         * loading → "loaded" → page re-render → new object → loading… loops forever.
+         */
+        query: {
+            deep: true,
+            handler( value, previous ) {
+                if ( JSON.stringify( value || {} ) !== JSON.stringify( previous || {} ) ) {
+                    this.reload();
+                }
+            },
+        },
     },
     created() {
         this.debouncedReload = debounce( () => this.reload(), 300 );

@@ -23,6 +23,10 @@ interface AppEnv {
   POS_API_KEY?: string;
   /** POS endpoint receiving order webhooks, e.g. https://pos.example.dz/api/hdental/public/webshop/webhook. Optional. */
   POS_WEBHOOK_URL?: string;
+  /** Local end-to-end tests only: replaces the Gemini API with a scripted model. Never set in production. */
+  GEMINI_BASE_URL?: string;
+  /** Local end-to-end tests only: replaces the WhatsApp Cloud API with a fake one. Never set in production. */
+  WHATSAPP_GRAPH_URL?: string;
 }
 
 // Types `import { env } from 'cloudflare:workers'`.
