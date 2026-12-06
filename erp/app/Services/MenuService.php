@@ -150,7 +150,7 @@ class MenuService
                 counter: $this->safeCount( fn() => WebOrder::where( 'status', WebOrder::STATUS_PENDING )->count() ),
                 childrens: AsideMenu::childrens(
                     AsideMenu::subMenu( label: __( 'Commandes web' ), identifier: 'webshop-orders', permissions: [ 'hdental.read.web-orders' ], href: ns()->url( '/dashboard/boutique/commandes' ) ),
-                    AsideMenu::subMenu( label: __( 'Produits en ligne' ), identifier: 'webshop-products', permissions: [ 'hdental.manage.webshop' ], href: ns()->url( '/dashboard/boutique/produits' ) ),
+                    AsideMenu::subMenu( label: __( 'Catalogue en ligne' ), identifier: 'webshop-products', permissions: [ 'hdental.manage.webshop' ], href: ns()->url( '/dashboard/boutique/produits' ) ),
                     AsideMenu::subMenu( label: __( 'Connexion boutique' ), identifier: 'webshop-settings', permissions: [ 'hdental.manage.webshop' ], href: ns()->url( '/dashboard/boutique/connexion' ) ),
                 ),
             ),

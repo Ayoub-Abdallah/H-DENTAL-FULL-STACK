@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { ArrowLeft, Award, CheckCircle2, Headphones, ShieldCheck, Truck } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import { Logo, LogoMark } from './Logo';
+import { Logo } from './Logo';
 import { MobileLangs } from './Header';
 import { PageLoader } from './ui';
 
@@ -20,15 +20,13 @@ function BrandPanel() {
       <div aria-hidden="true" className="absolute -end-40 -top-48 -z-10 size-[560px] rounded-full bg-[#18b8e8] opacity-35 blur-3xl" />
       <div aria-hidden="true" className="absolute -bottom-40 -start-32 -z-10 size-[420px] rounded-full border-[60px] border-white/[0.05]" />
       <img
-        src="/images/cta-tooth.webp"
+        src="/images/auth-teeth.webp"
         alt=""
-        className="pointer-events-none absolute -end-24 bottom-[12%] -z-10 w-[min(440px,38vw)] opacity-45 mix-blend-luminosity [mask-image:radial-gradient(closest-side,black_45%,transparent_100%)]"
+        className="pointer-events-none absolute -end-20 bottom-[10%] -z-10 w-[min(320px,23vw)] opacity-85 drop-shadow-[0_30px_60px_rgba(8,20,70,0.55)] xl:-end-12"
       />
       <div className="sticky top-0 flex h-dvh flex-col px-12 py-10 xl:px-16 xl:py-12">
         <Link to="/" className="flex w-fit items-center gap-3" aria-label="H Dental Products">
-          <span className="grid size-12 place-items-center rounded-2xl bg-white shadow-[0_10px_30px_-10px_rgba(0,0,0,.45)]">
-            <LogoMark className="h-8 w-8" />
-          </span>
+          <img src="/images/h-dental-logo-white.png" alt="" aria-hidden="true" className="h-10 w-10 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.3)]" />
           <span dir="ltr" className="flex flex-col font-display text-[13px] leading-[1.25] font-extrabold tracking-[0.2em]">
             <span>H DENTAL</span>
             <span className="text-[#8fe6ff]">PRODUCTS</span>

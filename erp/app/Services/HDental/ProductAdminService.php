@@ -189,6 +189,7 @@ class ProductAdminService
                 'featured' => (bool) $image->featured,
             ] )->values(),
             'has_history' => $this->hasHistory( $product ),
+            'web' => app( WebCatalogService::class )->forEditor( $product ),
         ];
     }
 

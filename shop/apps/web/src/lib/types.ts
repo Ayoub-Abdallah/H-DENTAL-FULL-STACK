@@ -48,6 +48,8 @@ export interface Product {
   badge: 'top' | 'new' | 'promo' | null;
   isFeatured: boolean;
   isActive: boolean;
+  /** Content maintained from the H Dental POS (changes made here are replaced at the next POS update). */
+  posManaged?: boolean;
   rating: number;
   reviewCount: number;
   salesCount: number;

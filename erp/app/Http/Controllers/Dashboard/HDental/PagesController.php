@@ -314,7 +314,7 @@ class PagesController extends DashboardController
 
     public function webShopProducts()
     {
-        return $this->page( 'hd-webshop-products', __( 'Produits en ligne' ) );
+        return $this->page( 'hd-webshop-products', __( 'Catalogue en ligne' ) );
     }
 
     public function webShopSettings()

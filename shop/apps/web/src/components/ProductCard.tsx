@@ -7,6 +7,7 @@ import { useCart } from '@/store/cart';
 import { useToast } from '@/store/toast';
 import { useWishlist } from '@/store/wishlist';
 import { Price, Stars } from './ui';
+import { ProductPlaceholder } from './Logo';
 
 export function ProductBadge({ badge, className }: { badge: Product['badge']; className?: string }) {
   const { t } = useI18n();
@@ -81,13 +82,15 @@ export function ProductCard({ product, className }: { product: Product; classNam
       </div>
       <Link to={`/produit/${product.slug}`} className="flex flex-1 flex-col" aria-label={pick(product.name)}>
         <div className="mt-4 mb-3 flex h-[136px] items-center justify-center overflow-hidden">
-          {product.image && (
+          {product.image ? (
             <img
               src={product.image}
               alt={pick(product.name)}
               loading="lazy"
               className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.05]"
             />
+          ) : (
+            <ProductPlaceholder />
           )}
         </div>
         <h3 className="line-clamp-2 min-h-[44px] font-sans text-[14.5px] leading-[22px] font-normal text-navy-800">{pick(product.name)}</h3>

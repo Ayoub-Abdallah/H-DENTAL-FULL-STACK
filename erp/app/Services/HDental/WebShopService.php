@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\HDental\CustomerProfile;
 use App\Models\HDental\Invoice;
+use App\Models\HDental\WebListing;
 use App\Models\HDental\WebOrder;
 use App\Models\Product;
 use App\Models\ProductUnitQuantity;
@@ -27,6 +28,8 @@ use Throwable;
  *   updated_at) and also received instantly through a signed webhook.
  * - Status changes made in the POS are pushed back to the shop.
  * - Stock and prices of linked products are pushed to the shop (POS = stock master).
+ * - The online catalogue (published products, categories, photos) is managed
+ *   from the POS through WebCatalogService.
  */
 class WebShopService
 {
@@ -98,7 +101,7 @@ class WebShopService
         return ns()->option->get( 'hd_webshop_enabled', 'no' ) === 'yes' && $this->isConfigured();
     }
 
-    protected function client(): PendingRequest
+    public function client(): PendingRequest
     {
         if ( ! $this->isConfigured() ) {
             throw new NotAllowedException( __( 'La boutique en ligne n\'est pas configurée (adresse et clé d\'intégration).' ) );
@@ -139,11 +142,13 @@ class WebShopService
      */
     public function sync( bool $forceStock = false ): array
     {
-        $summary = [ 'orders' => 0, 'new' => 0, 'stock' => null, 'retried' => 0 ];
+        $summary = [ 'orders' => 0, 'new' => 0, 'catalog' => null, 'stock' => null, 'retried' => 0 ];
 
         try {
             $summary[ 'retried' ] = $this->retryPendingPushes();
             [ $summary[ 'orders' ], $summary[ 'new' ] ] = $this->pullOrders();
+
+            $summary[ 'catalog' ] = app( WebCatalogService::class )->push();
 
             if ( ns()->option->get( 'hd_webshop_push_stock', 'yes' ) === 'yes' ) {
                 $summary[ 'stock' ] = $this->pushStock( $forceStock );
@@ -379,17 +384,24 @@ class WebShopService
      */
     public function pushStock( bool $force = false ): ?array
     {
+        $listings = WebListing::pluck( 'published', 'product_id' );
         $items = Product::with( 'unit_quantities' )
             ->whereNotNull( 'hd_web_sku' )
             ->get()
-            ->map( function ( Product $product ) {
+            ->map( function ( Product $product ) use ( $listings ) {
                 $unitQuantity = $product->unit_quantities->first();
+
+                /**
+                 * A product managed from the catalogue is online only while it is published;
+                 * a product only linked to a shop product follows its sale status.
+                 */
+                $online = $listings->has( $product->id ) ? (bool) $listings->get( $product->id ) : true;
 
                 return [
                     'sku' => $product->hd_web_sku,
                     'stock' => (int) max( 0, floor( (float) ( $unitQuantity->quantity ?? 0 ) ) ),
                     'price' => (int) round( (float) ( $unitQuantity->sale_price ?? 0 ) ),
-                    'active' => $product->status === 'available',
+                    'active' => $online && $product->status === 'available',
                 ];
             } )
             ->values();
@@ -438,6 +450,7 @@ class WebShopService
                 'web_price' => (float) $web[ 'price' ],
                 'web_stock' => (int) $web[ 'stock' ],
                 'web_active' => (bool) $web[ 'active' ],
+                'web_pos_managed' => (bool) ( $web[ 'posManaged' ] ?? false ),
                 'product_id' => $linked?->id,
                 'product_name' => $linked?->name,
                 'product_sku' => $linked?->sku,

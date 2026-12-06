@@ -65,6 +65,7 @@ export function mapProduct(r: Record<string, any>, images: string[] = []) {
     badge: r.badge ?? null,
     isFeatured: !!r.is_featured,
     isActive: !!r.is_active,
+    posManaged: !!r.pos_managed,
     rating: Math.round((r.rating ?? 0) * 10) / 10,
     reviewCount: r.review_count ?? 0,
     salesCount: r.sales_count ?? 0,

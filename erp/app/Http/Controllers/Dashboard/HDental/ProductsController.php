@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Dashboard\HDental;
 use App\Http\Controllers\DashboardController;
 use App\Models\Product;
 use App\Services\HDental\ProductAdminService;
+use App\Services\HDental\WebCatalogService;
+use App\Services\HDental\WebShopService;
 use App\Services\MediaService;
 use Illuminate\Http\Request;
 
@@ -68,6 +70,8 @@ class ProductsController extends DashboardController
             'images.*.url' => 'required|string|max:500',
             'images.*.featured' => 'nullable|boolean',
             'opening_stock' => 'nullable|numeric|min:0',
+            'web' => 'nullable|array',
+            ...WebCatalogController::rules( 'web.' ),
         ], [
             'name.required' => __( 'Le nom du produit est obligatoire.' ),
             'category_id.required' => __( 'Choisissez une catégorie.' ),
@@ -80,16 +84,39 @@ class ProductsController extends DashboardController
 
     public function store( Request $request )
     {
-        $product = $this->admin->save( $this->validated( $request ) );
+        $data = $this->validated( $request );
+        $product = $this->admin->save( $data );
+        $this->saveOnline( $product, $data );
 
         return $this->success( sprintf( __( 'Produit « %s » créé.' ), $product->name ), [ 'id' => $product->id ] );
     }
 
     public function update( Request $request, Product $product )
     {
-        $product = $this->admin->save( $this->validated( $request ), $product );
+        $data = $this->validated( $request );
+        $product = $this->admin->save( $data, $product );
+        $this->saveOnline( $product, $data );
 
         return $this->success( sprintf( __( 'Produit « %s » enregistré.' ), $product->name ), [ 'id' => $product->id ] );
+    }
+
+    /**
+     * Online section of the editor: saved with the product, then sent to the shop when it is connected.
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function saveOnline( Product $product, array $data ): void
+    {
+        if ( ! isset( $data[ 'web' ] ) || ! is_array( $data[ 'web' ] ) ) {
+            return;
+        }
+
+        $catalog = app( WebCatalogService::class );
+        $listing = $catalog->save( $product, $data[ 'web' ] );
+
+        if ( ( $listing->published || $listing->pushed_at ) && app( WebShopService::class )->isConfigured() ) {
+            $catalog->push();
+        }
     }
 
     public function destroy( Product $product )

@@ -1,19 +1,33 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { env } from 'cloudflare:workers';
 import { NotifierService } from '../../common/mail/notifier.service.js';
 import { siteUrl } from '../../common/request.js';
 import { toInt } from '../../common/util.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
+import { MAX_UPLOAD_BYTES, MediaService } from '../media/media.service.js';
 import { IntegrationService } from './integration.service.js';
 import { PosKeyGuard } from './pos-key.guard.js';
-import { statusSchema, stockSchema, type StatusDto, type StockDto } from './integration.schemas.js';
+import {
+  catalogSchema,
+  hideOthersSchema,
+  statusSchema,
+  stockSchema,
+  type CatalogDto,
+  type HideOthersDto,
+  type StatusDto,
+  type StockDto,
+} from './integration.schemas.js';
 
 /** API used by the H Dental POS (server to server, bearer key). */
 @Controller('integration')
 @UseGuards(PosKeyGuard)
 export class IntegrationController {
-  constructor(private readonly integration: IntegrationService, private readonly notifier: NotifierService) {}
+  constructor(
+    private readonly integration: IntegrationService,
+    private readonly notifier: NotifierService,
+    private readonly media: MediaService,
+  ) {}
 
   @Get('ping')
   ping() {
@@ -44,5 +58,40 @@ export class IntegrationController {
   @Get('products')
   products() {
     return this.integration.products();
+  }
+
+  /** Catalogue published from the POS: categories, brands and products (max 100 per call). */
+  @Post('catalog')
+  @HttpCode(200)
+  catalog(@Body(new ZodPipe(catalogSchema)) dto: CatalogDto) {
+    return this.integration.publishCatalog(dto);
+  }
+
+  /** Hides the products the POS did not publish (demo catalogue, old items). */
+  @Post('catalog/hide-others')
+  @HttpCode(200)
+  hideOthers(@Body(new ZodPipe(hideOthersSchema)) dto: HideOthersDto) {
+    return this.integration.hideOthers(dto);
+  }
+
+  /** Product photo sent by the POS as the raw request body; returns the R2 key to use in `images`. */
+  @Post('uploads')
+  async upload(@Req() req: Request) {
+    const contentType = String(req.headers['content-type'] ?? '').split(';')[0].trim();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of req as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > MAX_UPLOAD_BYTES) throw new BadRequestException({ code: 'FILE_TOO_LARGE', message: 'Max 8 MB' });
+      chunks.push(chunk);
+    }
+    const body = new Uint8Array(size);
+    let offset = 0;
+    for (const c of chunks) {
+      body.set(c, offset);
+      offset += c.byteLength;
+    }
+    const key = await this.media.put('products', contentType, body);
+    return { key, url: `/api/media/${key}` };
   }
 }

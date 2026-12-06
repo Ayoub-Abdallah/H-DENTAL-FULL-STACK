@@ -11,6 +11,7 @@ import { useToast } from '@/store/toast';
 import { ProductBadge, ProductCard, useAddToCart, WishlistButton } from '@/components/ProductCard';
 import { Breadcrumbs, PageLoader, Price, QuantityInput, SectionHeading, Stars, useTitle } from '@/components/ui';
 import NotFound from './NotFound';
+import { ProductPlaceholder } from '@/components/Logo';
 
 export default function ProductDetail() {
   const { slug = '' } = useParams();
@@ -57,7 +58,7 @@ export default function ProductDetail() {
               <ProductBadge badge={p.badge} className="!px-3 !py-1 !text-[12px]" />
               <WishlistButton productId={p.id} className="ms-auto size-10 bg-sky-soft" />
             </div>
-            {images[active] && <img src={images[active]} alt={pick(p.name)} className="max-h-full max-w-full object-contain mix-blend-multiply" />}
+            {images[active] ? <img src={images[active]} alt={pick(p.name)} className="max-h-full max-w-full object-contain mix-blend-multiply" /> : <ProductPlaceholder />}
           </div>
           {images.length > 1 && (
             <div className="mt-4 flex gap-3 overflow-x-auto">

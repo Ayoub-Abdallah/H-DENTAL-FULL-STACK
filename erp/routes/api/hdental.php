@@ -4,6 +4,7 @@ use App\Http\Controllers\Dashboard\HDental\AssistantController;
 use App\Http\Controllers\Dashboard\HDental\BrandsController;
 use App\Http\Controllers\Dashboard\HDental\ProvidersController;
 use App\Http\Controllers\Dashboard\HDental\ProductsController;
+use App\Http\Controllers\Dashboard\HDental\WebCatalogController;
 use App\Http\Controllers\Dashboard\HDental\LabelsController;
 use App\Http\Controllers\Dashboard\HDental\CustomersController;
 use App\Http\Controllers\Dashboard\HDental\CategoriesController;
@@ -183,6 +184,17 @@ Route::prefix( 'hdental' )->group( function () {
         Route::post( 'webshop/test', [ WebOrdersController::class, 'test' ] );
         Route::get( 'webshop/matches', [ WebOrdersController::class, 'matches' ] );
         Route::post( 'webshop/links', [ WebOrdersController::class, 'saveLinks' ] );
+        Route::get( 'webshop/catalog', [ WebCatalogController::class, 'index' ] );
+        Route::post( 'webshop/catalog/publish', [ WebCatalogController::class, 'publish' ] );
+        Route::post( 'webshop/catalog/push', [ WebCatalogController::class, 'push' ] );
+        Route::post( 'webshop/catalog/hide-others', [ WebCatalogController::class, 'hideOthers' ] );
+        Route::post( 'webshop/catalog/categories', [ WebCatalogController::class, 'saveCategories' ] );
+        Route::post( 'webshop/catalog/categories/translate', [ WebCatalogController::class, 'translateCategories' ] );
+    } );
+    Route::middleware( NsRestrictMiddleware::arguments( 'nexopos.update.products' ) )->group( function () {
+        Route::put( 'webshop/catalog/{product}', [ WebCatalogController::class, 'update' ] )->whereNumber( 'product' );
+        Route::post( 'webshop/catalog/{product}/translate', [ WebCatalogController::class, 'translate' ] )->whereNumber( 'product' );
+        Route::post( 'webshop/catalog/translate', [ WebCatalogController::class, 'translateDraft' ] );
     } );
 
     /**

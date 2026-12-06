@@ -13,6 +13,7 @@ import { useCart } from '@/store/cart';
 import { useToast } from '@/store/toast';
 import { Breadcrumbs, Field, PageHeader, Price, Spinner, useTitle } from '@/components/ui';
 import { FreeShippingBar } from './Cart';
+import { ProductPlaceholder } from '@/components/Logo';
 
 type Form = {
   fullName: string;
@@ -268,7 +269,7 @@ export default function Checkout() {
               {cart.items.map((i) => (
                 <li key={i.productId} className="flex items-center gap-3">
                   <span className="relative flex size-14 shrink-0 items-center justify-center rounded-xl bg-sky-soft p-1.5">
-                    {i.image && <img src={i.image} alt="" className="max-h-full max-w-full object-contain mix-blend-multiply" />}
+                    {i.image ? <img src={i.image} alt="" className="max-h-full max-w-full object-contain mix-blend-multiply" /> : <ProductPlaceholder />}
                     <span className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-navy-800 text-[10px] font-bold text-white">{i.quantity}</span>
                   </span>
                   <span className="line-clamp-2 flex-1 text-sm text-navy-800">{pick(i.name)}</span>

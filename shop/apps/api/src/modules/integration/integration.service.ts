@@ -1,13 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { DbService } from '../../common/db.service.js';
+import { DbService, type Param } from '../../common/db.service.js';
+import { mediaUrl } from '../../common/mappers.js';
+import { slugify } from '../../common/util.js';
 import { OrdersService, mapOrder } from '../orders/orders.service.js';
-import type { StockDto } from './integration.schemas.js';
+import type { CatalogDto, HideOthersDto, StockDto } from './integration.schemas.js';
+
+type Texts = { fr?: string | null; ar?: string | null; en?: string | null } | null | undefined;
+
+/** Picks a slug that is not in `taken`, adding -2, -3… when needed. */
+function freeSlug(base: string, taken: Set<string>): string {
+  const root = base || 'item';
+  let slug = root;
+  for (let i = 2; taken.has(slug); i++) slug = `${root.slice(0, 74)}-${i}`;
+  taken.add(slug);
+  return slug;
+}
 
 /**
  * Data exchanged with the H Dental POS:
  * - the POS pulls new / updated orders (cursor on updated_at),
  * - pushes order status changes back,
  * - pushes stock levels and prices by SKU (the POS is the stock master).
+ * - publishes its catalogue (categories, brands, products, images): the POS chooses what is online.
  * New orders are also pushed to the POS webhook when POS_WEBHOOK_URL is set.
  */
 @Injectable()
@@ -61,8 +75,182 @@ export class IntegrationService {
   }
 
   async products() {
-    return this.db.all(
-      `SELECT sku, name_fr AS name, price, stock, is_active AS active, updated_at FROM products ORDER BY sku`,
+    const rows = await this.db.all(
+      `SELECT p.sku, p.slug, p.name_fr AS name, p.price, p.stock, p.is_active AS active, p.pos_managed, p.image_key,
+              c.name_fr AS category, p.updated_at
+         FROM products p LEFT JOIN categories c ON c.id = p.category_id ORDER BY p.sku`,
     );
+    return rows.map(({ image_key, pos_managed, ...row }) => ({ ...row, posManaged: !!pos_managed, image: mediaUrl(image_key as string | null) }));
+  }
+
+  /**
+   * Creates or updates the categories, brands and products sent by the POS, in a handful of
+   * queries (D1 limits the number of queries per request): look-ups in bulk, writes in batches.
+   */
+  async publishCatalog(dto: CatalogDto) {
+    const summary = { categories: 0, brands: 0, created: 0, updated: 0 };
+
+    // ---------- Categories (matched by POS reference, else adopted by slug) ----------
+    if (dto.categories.length) {
+      const refs = dto.categories.map((c) => c.ref);
+      const existing = await this.db.all<{ id: number; slug: string; pos_ref: string | null }>(
+        `SELECT id, slug, pos_ref FROM categories`,
+      );
+      const byRef = new Map(existing.filter((c) => c.pos_ref).map((c) => [c.pos_ref as string, c]));
+      const bySlug = new Map(existing.filter((c) => !c.pos_ref).map((c) => [c.slug, c]));
+      const taken = new Set(existing.map((c) => c.slug));
+      const statements = dto.categories.map((c) => {
+        const desc = c.description ?? {};
+        const params: Param[] = [
+          c.name.fr, c.name.ar || c.name.fr, c.name.en || c.name.fr,
+          desc.fr ?? null, desc.ar ?? null, desc.en ?? null, c.sortOrder, c.active ? 1 : 0,
+        ];
+        const match = byRef.get(c.ref) ?? bySlug.get(slugify(c.name.fr));
+        if (match) {
+          bySlug.delete(match.slug);
+          return this.db.prepare(
+            `UPDATE categories SET name_fr = ?, name_ar = ?, name_en = ?, description_fr = COALESCE(?, description_fr),
+               description_ar = COALESCE(?, description_ar), description_en = COALESCE(?, description_en),
+               sort_order = ?, is_active = ?, pos_ref = ? WHERE id = ?`,
+            [...params, c.ref, match.id],
+          );
+        }
+        return this.db.prepare(
+          `INSERT INTO categories (name_fr, name_ar, name_en, description_fr, description_ar, description_en, sort_order, is_active, pos_ref, slug)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [...params, c.ref, freeSlug(slugify(c.name.fr), taken)],
+        );
+      });
+      await this.db.batch(statements);
+      summary.categories = refs.length;
+    }
+
+    // ---------- Brands ----------
+    if (dto.brands.length) {
+      const existing = await this.db.all<{ id: number; slug: string; pos_ref: string | null }>(`SELECT id, slug, pos_ref FROM brands`);
+      const byRef = new Map(existing.filter((b) => b.pos_ref).map((b) => [b.pos_ref as string, b]));
+      const bySlug = new Map(existing.filter((b) => !b.pos_ref).map((b) => [b.slug, b]));
+      const taken = new Set(existing.map((b) => b.slug));
+      await this.db.batch(
+        dto.brands.map((b) => {
+          const match = byRef.get(b.ref) ?? bySlug.get(slugify(b.name));
+          if (match) {
+            bySlug.delete(match.slug);
+            return this.db.prepare(`UPDATE brands SET name = ?, country = COALESCE(?, country), is_active = ?, pos_ref = ? WHERE id = ?`, [
+              b.name, b.country ?? null, b.active ? 1 : 0, b.ref, match.id,
+            ]);
+          }
+          return this.db.prepare(`INSERT INTO brands (slug, name, country, is_active, pos_ref) VALUES (?, ?, ?, ?, ?)`, [
+            freeSlug(slugify(b.name), taken), b.name, b.country ?? null, b.active ? 1 : 0, b.ref,
+          ]);
+        }),
+      );
+      summary.brands = dto.brands.length;
+    }
+
+    // ---------- Products (matched by SKU) ----------
+    if (dto.products.length) {
+      const [categories, brands, products] = await Promise.all([
+        this.db.all<{ id: number; pos_ref: string }>(`SELECT id, pos_ref FROM categories WHERE pos_ref IS NOT NULL`),
+        this.db.all<{ id: number; pos_ref: string }>(`SELECT id, pos_ref FROM brands WHERE pos_ref IS NOT NULL`),
+        this.db.all<{ id: number; sku: string; slug: string }>(`SELECT id, sku, slug FROM products`),
+      ]);
+      const categoryId = new Map(categories.map((c) => [c.pos_ref, c.id]));
+      const brandId = new Map(brands.map((b) => [b.pos_ref, b.id]));
+      const bySku = new Map(products.map((p) => [p.sku.toLowerCase(), p]));
+      const taken = new Set(products.map((p) => p.slug));
+      const statements: D1PreparedStatement[] = [];
+
+      for (const p of dto.products) {
+        const short: Texts = p.short;
+        const description: Texts = p.description;
+        const category = p.categoryRef ? categoryId.get(p.categoryRef) ?? null : null;
+        const brand = p.brandRef ? brandId.get(p.brandRef) ?? null : null;
+        const images = p.images?.length ? p.images : null;
+        const existing = bySku.get(p.sku.toLowerCase());
+
+        if (existing) {
+          statements.push(
+            this.db.prepare(
+              `UPDATE products SET name_fr = ?, name_ar = COALESCE(?, name_ar), name_en = COALESCE(?, name_en),
+                 short_fr = COALESCE(?, short_fr), short_ar = COALESCE(?, short_ar), short_en = COALESCE(?, short_en),
+                 description_fr = COALESCE(?, description_fr), description_ar = COALESCE(?, description_ar),
+                 description_en = COALESCE(?, description_en), category_id = COALESCE(?, category_id),
+                 brand_id = COALESCE(?, brand_id), price = ?, compare_at_price = ?, stock = ?, unit = COALESCE(?, unit),
+                 badge = ?, is_featured = CASE WHEN ? = 0 THEN 0 WHEN is_featured > 0 THEN is_featured ELSE 1 END,
+                 is_active = ?, image_key = COALESCE(?, image_key), pos_managed = 1, updated_at = datetime('now')
+               WHERE id = ?`,
+              [
+                p.name.fr, p.name.ar || null, p.name.en || null,
+                short?.fr ?? null, short?.ar ?? null, short?.en ?? null,
+                description?.fr ?? null, description?.ar ?? null, description?.en ?? null,
+                category, brand, p.price, p.compareAtPrice ?? null, p.stock, p.unit ?? null,
+                p.badge ?? null, p.featured ? 1 : 0, p.active ? 1 : 0, images?.[0] ?? null, existing.id,
+              ],
+            ),
+          );
+          if (images) statements.push(...this.galleryStatements(String(existing.id), images.slice(1)));
+          summary.updated++;
+          continue;
+        }
+
+        const slug = freeSlug(slugify(`${p.name.fr}-${p.sku}`), taken);
+        statements.push(
+          this.db.prepare(
+            `INSERT INTO products (slug, sku, category_id, brand_id, name_fr, name_ar, name_en, short_fr, short_ar, short_en,
+               description_fr, description_ar, description_en, price, compare_at_price, stock, unit, image_key, badge,
+               is_featured, is_active, pos_managed)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            [
+              slug, p.sku, category, brand, p.name.fr, p.name.ar || p.name.fr, p.name.en || p.name.fr,
+              short?.fr ?? null, short?.ar || short?.fr || null, short?.en || short?.fr || null,
+              description?.fr ?? null, description?.ar || description?.fr || null, description?.en || description?.fr || null,
+              p.price, p.compareAtPrice ?? null, p.stock, p.unit ?? null, images?.[0] ?? null, p.badge ?? null,
+              p.featured ? 1 : 0, p.active ? 1 : 0,
+            ],
+          ),
+        );
+        if (images) statements.push(...this.galleryStatements(`(SELECT id FROM products WHERE slug = '${slug.replace(/'/g, "''")}')`, images.slice(1)));
+        bySku.set(p.sku.toLowerCase(), { id: 0, sku: p.sku, slug });
+        summary.created++;
+      }
+      await this.db.batch(statements);
+    }
+
+    return summary;
+  }
+
+  /** Hides every product the POS did not publish (e.g. the demo catalogue), and the categories left empty. */
+  async hideOthers(dto: HideOthersDto) {
+    const keep = new Set(dto.keepSkus.map((s) => s.toLowerCase()));
+    const rows = await this.db.all<{ id: number; sku: string }>(`SELECT id, sku FROM products WHERE is_active = 1`);
+    const hide = rows.filter((r) => !keep.has(r.sku.toLowerCase())).map((r) => r.id);
+    const statements = [];
+    for (let i = 0; i < hide.length; i += 90) {
+      const ids = hide.slice(i, i + 90);
+      statements.push(this.db.prepare(`UPDATE products SET is_active = 0, updated_at = datetime('now') WHERE id IN (${ids.map(() => '?').join(',')})`, ids));
+    }
+    if (dto.hideEmptyCategories) {
+      statements.push(
+        this.db.prepare(
+          `UPDATE categories SET is_active = 0 WHERE is_active = 1
+             AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = categories.id AND p.is_active = 1)`,
+        ),
+        this.db.prepare(
+          `UPDATE brands SET is_active = 0 WHERE is_active = 1
+             AND NOT EXISTS (SELECT 1 FROM products p WHERE p.brand_id = brands.id AND p.is_active = 1)`,
+        ),
+      );
+    }
+    await this.db.batch(statements);
+    return { hidden: hide.length };
+  }
+
+  /** `id` is a numeric id or a sub-query built from an escaped slug, never raw input. */
+  private galleryStatements(id: string, keys: string[]) {
+    return [
+      this.db.prepare(`DELETE FROM product_images WHERE product_id = ${id}`),
+      ...keys.map((key, i) => this.db.prepare(`INSERT INTO product_images (product_id, image_key, sort_order) VALUES (${id}, ?, ?)`, [key, i])),
+    ];
   }
 }

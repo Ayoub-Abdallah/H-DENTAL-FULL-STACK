@@ -13,6 +13,15 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
+/** Shown instead of a product photo when the product has none yet (e.g. just published from the POS). */
+export function ProductPlaceholder({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={cx('grid size-full place-items-center rounded-2xl bg-[radial-gradient(circle_at_50%_40%,#eef5ff,transparent_70%)]', className)}>
+      <img src="/images/h-dental-logo.png" alt="" className="w-[38%] max-w-[72px] object-contain opacity-25 grayscale" />
+    </span>
+  );
+}
+
 export function Logo({ className, light = false, to = '/' }: { className?: string; light?: boolean; to?: string }) {
   return (
     <Link to={to} className={cx('group flex items-center gap-3', className)} aria-label="H Dental Products">

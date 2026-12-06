@@ -58,7 +58,7 @@
                         </li>
                         <li class="flex gap-3">
                             <span class="h-6 w-6 rounded-full bg-[#eaf2ff] text-[#0b6bff] text-[12px] font-bold flex items-center justify-center shrink-0">3</span>
-                            <div class="min-w-0 flex-auto">Tester la connexion, puis associer les produits dans <a :href="url( '/dashboard/boutique/produits' )" class="hd-link">Produits en ligne</a>.</div>
+                            <div class="min-w-0 flex-auto">Tester la connexion, puis choisir les produits à publier dans <a :href="url( '/dashboard/boutique/produits' )" class="hd-link">Catalogue en ligne</a>.</div>
                         </li>
                     </ol>
                 </div>

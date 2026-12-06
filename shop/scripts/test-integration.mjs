@@ -117,4 +117,80 @@ const cancelled = await call(`/api/integration/orders/${number}/status`, { metho
 const restocked = (await call('/api/integration/products')).json.find((p) => p.sku === sample.sku);
 assert(cancelled.json.status === 'cancelled' && restocked.stock === 79, 'cancelling from the POS returns the 2 units to web stock');
 
+// ---------- Catalogue published by the POS ----------
+const run = Date.now().toString(36).toUpperCase();
+const catRef = `pos-cat-test-${run}`;
+const sku = `POS-TEST-${run}`;
+
+// Photo upload (1x1 transparent PNG)
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const uploadRes = await fetch(`${base}/api/integration/uploads`, { method: 'POST', headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${key}` }, body: png });
+const upload = await uploadRes.json();
+assert(uploadRes.status === 201 || uploadRes.status === 200, 'POS can upload a product photo');
+assert(/^products\//.test(upload.key), 'the upload returns an R2 key in products/');
+const badUpload = await fetch(`${base}/api/integration/uploads`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', Authorization: `Bearer ${key}` }, body: png });
+assert(badUpload.status === 400, 'a non-image upload is rejected (400)');
+const anonUpload = await fetch(`${base}/api/integration/uploads`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png });
+assert(anonUpload.status === 401, 'uploads without the key are rejected (401)');
+
+const published = await call('/api/integration/catalog', {
+  method: 'POST',
+  body: {
+    categories: [{ ref: catRef, name: { fr: `Catégorie POS ${run}`, ar: 'فئة' }, sortOrder: 5 }],
+    brands: [{ ref: `pos-brand-test-${run}`, name: `Marque POS ${run}`, country: 'DZ' }],
+    products: [{
+      sku, name: { fr: `Produit POS ${run}` }, short: { fr: 'Résumé court' }, description: { fr: 'Description complète' },
+      categoryRef: catRef, brandRef: `pos-brand-test-${run}`, price: 1500, compareAtPrice: 1800, stock: 12,
+      unit: 'boîte', badge: 'new', featured: true, active: true, images: [upload.key],
+    }],
+  },
+});
+assert(published.status === 200 && published.json.created === 1 && published.json.categories === 1 && published.json.brands === 1, 'POS publishes a category, a brand and a new product');
+
+const listedNew = (await call(`/api/products?q=${encodeURIComponent(`Produit POS ${run}`)}&limit=5`, { auth: false })).json?.items?.find((p) => p.sku === sku);
+assert(Boolean(listedNew), 'the published product is visible on the public catalogue');
+assert(listedNew.price === 1500 && listedNew.stock === 12, 'price and stock come from the POS');
+assert(listedNew.name.ar === `Produit POS ${run}` && listedNew.name.en === `Produit POS ${run}`, 'missing Arabic / English names fall back to French');
+assert(listedNew.image === `/api/media/${upload.key}`, 'the uploaded photo is the product image');
+const media = await fetch(`${base}${listedNew.image}`);
+assert(media.status === 200 && (media.headers.get('content-type') || '').startsWith('image/png'), 'the photo is served from R2');
+const categoryPage = (await call('/api/categories', { auth: false })).json;
+const createdCategory = (Array.isArray(categoryPage) ? categoryPage : categoryPage.items || []).find((c) => c.name?.fr === `Catégorie POS ${run}`);
+assert(Boolean(createdCategory) && createdCategory.name.ar === 'فئة', 'the POS category is online with its Arabic name');
+
+// Update: rename, keep the Arabic name of the category, unpublish the product
+const renamed = await call('/api/integration/catalog', {
+  method: 'POST',
+  body: {
+    categories: [{ ref: catRef, name: { fr: `Catégorie POS renommée ${run}` } }],
+    products: [{ sku, name: { fr: `Produit POS modifié ${run}`, ar: 'منتج' }, categoryRef: catRef, price: 1600, stock: 3, active: true }],
+  },
+});
+assert(renamed.status === 200 && renamed.json.updated === 1 && renamed.json.created === 0, 'publishing the same SKU again updates it');
+const updated = (await call('/api/integration/products')).json.find((p) => p.sku === sku);
+assert(updated.name === `Produit POS modifié ${run}` && updated.price === 1600 && updated.stock === 3 && updated.posManaged === true, 'name, price and stock follow the POS');
+assert(updated.image === `/api/media/${upload.key}`, 'a publish without images keeps the photo online');
+const cats = (await call('/api/categories', { auth: false })).json;
+assert((Array.isArray(cats) ? cats : cats.items || []).some((c) => c.name?.fr === `Catégorie POS renommée ${run}`), 'renaming the POS category renames it online (no duplicate)');
+
+const invalidCatalog = await call('/api/integration/catalog', { method: 'POST', body: { products: [{ sku, name: { fr: '' }, price: -1, stock: 1 }] } });
+assert(invalidCatalog.status === 400, 'an invalid catalogue is rejected (400)');
+
+const hidden = await call('/api/integration/catalog', { method: 'POST', body: { products: [{ sku, name: { fr: `Produit POS modifié ${run}` }, price: 1600, stock: 3, active: false }] } });
+const gone = (await call(`/api/products?q=${encodeURIComponent(`Produit POS modifié ${run}`)}&limit=5`, { auth: false })).json?.items?.find((p) => p.sku === sku);
+assert(hidden.status === 200 && !gone, 'unpublishing in the POS hides the product online');
+
+// Hide-others only touches what the POS did not keep
+const before = (await call('/api/integration/products')).json.filter((p) => p.active);
+const keepSkus = before.map((p) => p.sku);
+const noop = await call('/api/integration/catalog/hide-others', { method: 'POST', body: { keepSkus, hideEmptyCategories: false } });
+assert(noop.status === 200 && noop.json.hidden === 0, 'hide-others keeps every product listed in keepSkus');
+
+// Clean up: the test category and brand stay hidden
+const cleanup = await call('/api/integration/catalog', {
+  method: 'POST',
+  body: { categories: [{ ref: catRef, name: { fr: `Catégorie POS renommée ${run}` }, active: false }], brands: [{ ref: `pos-brand-test-${run}`, name: `Marque POS ${run}`, active: false }] },
+});
+assert(cleanup.status === 200, 'test category and brand are hidden again');
+
 console.log(`\nAll ${passed} integration checks passed.`);

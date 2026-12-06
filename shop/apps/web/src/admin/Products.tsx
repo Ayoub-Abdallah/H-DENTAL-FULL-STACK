@@ -101,6 +101,7 @@ export function ProductsList() {
                             {p.sku}
                             {p.brand ? ` · ${p.brand.name}` : ''}
                           </span>
+                          {p.posManaged && <span className="ms-2 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">Géré par le POS</span>}
                         </span>
                       </Link>
                     </td>
@@ -299,6 +300,12 @@ export function ProductForm() {
           </>
         }
       >
+        {product?.posManaged && (
+          <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            Ce produit est géré depuis le POS H Dental : nom, prix, stock, catégorie et photos y sont mis à jour.
+            Modifiez-le plutôt dans le POS, sinon vos changements ici seront remplacés à la prochaine mise à jour.
+          </div>
+        )}
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
           <div className="space-y-6">
             <Panel title="Contenu" actions={<LangTabs value={lang} onChange={setLang} />}>

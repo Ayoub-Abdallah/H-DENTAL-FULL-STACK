@@ -196,6 +196,19 @@ export const webOrderStatuses: Record<string, StatusDescriptor> = {
     cancelled: { label: 'Annulée', color: 'red' },
 };
 
+export const webListingStates: Record<string, StatusDescriptor & { icon: string }> = {
+    online: { label: 'En ligne', color: 'green', icon: 'las la-check-circle' },
+    pending: { label: 'Envoi en attente', color: 'orange', icon: 'las la-clock' },
+    error: { label: 'Erreur d\'envoi', color: 'red', icon: 'las la-exclamation-triangle' },
+    off: { label: 'Hors ligne', color: 'gray', icon: 'las la-eye-slash' },
+};
+
+export const webBadges = [
+    { value: 'top', label: 'Meilleure vente' },
+    { value: 'new', label: 'Nouveauté' },
+    { value: 'promo', label: 'Promotion' },
+];
+
 export const webOrderSources: Record<string, StatusDescriptor & { icon: string }> = {
     web: { label: 'Site web', color: 'blue', icon: 'las la-globe' },
     assistant: { label: 'Assistant (site)', color: 'purple', icon: 'las la-robot' },

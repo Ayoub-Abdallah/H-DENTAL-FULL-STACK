@@ -6,6 +6,7 @@ import { useSettings } from '@/lib/settings';
 import { useQuote } from '@/lib/useQuote';
 import { useCart } from '@/store/cart';
 import { Arrow, Breadcrumbs, EmptyState, PageHeader, Price, QuantityInput, Spinner, useTitle } from '@/components/ui';
+import { ProductPlaceholder } from '@/components/Logo';
 
 export function FreeShippingBar({ subtotal }: { subtotal: number }) {
   const { t, lang } = useI18n();
@@ -66,7 +67,7 @@ export default function Cart() {
           {cart.items.map((item) => (
             <div key={item.productId} className="flex gap-4 p-4 sm:p-5">
               <Link to={`/produit/${item.slug}`} className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-sky-soft p-2">
-                {item.image && <img src={item.image} alt="" className="max-h-full max-w-full object-contain mix-blend-multiply" />}
+                {item.image ? <img src={item.image} alt="" className="max-h-full max-w-full object-contain mix-blend-multiply" /> : <ProductPlaceholder />}
               </Link>
               <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">

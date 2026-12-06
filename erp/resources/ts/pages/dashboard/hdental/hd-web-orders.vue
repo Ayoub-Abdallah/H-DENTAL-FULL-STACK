@@ -151,7 +151,7 @@
                     </div>
                 </div>
                 <p v-if="unlinkedCount && props.canConfigure" class="text-[13px] hd-muted -mt-2">
-                    {{ unlinkedCount }} article(s) à associer avant facturation : <a :href="url( '/dashboard/boutique/produits' )" class="hd-link">Produits en ligne</a>.
+                    {{ unlinkedCount }} article(s) à associer avant facturation : <a :href="url( '/dashboard/boutique/produits' )" class="hd-link">Catalogue en ligne › Correspondances</a>.
                 </p>
 
                 <div v-if="order.invoice" class="hd-panel flex items-center gap-3">

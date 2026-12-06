@@ -114,6 +114,87 @@
                     </div>
                 </section>
 
+                <!-- Online shop -->
+                <section class="hd-card">
+                    <div class="hd-card-head">
+                        <div class="flex items-center justify-between gap-3 w-full">
+                            <h2 class="hd-card-title"><i class="las la-globe"></i> Boutique en ligne</h2>
+                            <span class="hd-badge sm" :class="onlineState.color"><i :class="onlineState.icon"></i> {{ onlineState.label }}</span>
+                        </div>
+                    </div>
+                    <div class="hd-card-body !pt-0 flex flex-col gap-4">
+                        <label class="flex items-center justify-between gap-4 cursor-pointer select-none">
+                            <span>
+                                <span class="block text-[13.5px] font-semibold hd-navy">Afficher sur la boutique</span>
+                                <span class="block text-[12px] hd-muted">Nom, prix, stock, catégorie et photos sont envoyés au site.</span>
+                            </span>
+                            <span class="hd-switch" :class="{ on: form.web.published }" role="switch" :aria-checked="form.web.published" tabindex="0" @click.prevent="form.web.published = ! form.web.published" @keydown.space.prevent="form.web.published = ! form.web.published"></span>
+                        </label>
+                        <template v-if="form.web.published">
+                            <label class="flex items-center justify-between gap-4 cursor-pointer select-none">
+                                <span>
+                                    <span class="block text-[13.5px] font-semibold hd-navy">Mettre en avant</span>
+                                    <span class="block text-[12px] hd-muted">Affiché dans « Produits vedettes » sur l'accueil.</span>
+                                </span>
+                                <span class="hd-switch" :class="{ on: form.web.featured }" role="switch" :aria-checked="form.web.featured" tabindex="0" @click.prevent="form.web.featured = ! form.web.featured" @keydown.space.prevent="form.web.featured = ! form.web.featured"></span>
+                            </label>
+                            <div class="hd-form-grid cols-2">
+                                <div>
+                                    <label class="hd-label">Badge</label>
+                                    <hd-select v-model="form.web.badge" :options="webBadges" placeholder="Aucun badge" clearable clear-label="Aucun badge"></hd-select>
+                                </div>
+                                <div>
+                                    <label class="hd-label" for="p_compare">Prix barré <span class="hd-muted font-normal">(DA)</span></label>
+                                    <input id="p_compare" type="number" min="0" step="any" class="hd-input" v-model.number="form.web.compare_at_price" placeholder="Ancien prix" />
+                                </div>
+                            </div>
+                            <div>
+                                <label class="hd-label" for="p_short">Résumé en ligne</label>
+                                <textarea id="p_short" class="hd-textarea" rows="2" maxlength="400" v-model="form.web.short_fr" placeholder="Une phrase affichée sous le nom du produit"></textarea>
+                            </div>
+                            <details class="rounded-2xl border border-[#e6ecfa] bg-[#fbfcff] px-4 py-3" :open="translationsOpen">
+                                <summary class="cursor-pointer select-none text-[13.5px] font-semibold hd-navy flex items-center gap-2">
+                                    <i class="las la-language text-[18px] text-[#0f5ffd]"></i> Arabe et anglais
+                                    <span class="hd-badge sm ml-auto" :class="form.web.name_ar && form.web.name_en ? 'green' : 'gray'">{{ form.web.name_ar && form.web.name_en ? 'Traduit' : 'Français par défaut' }}</span>
+                                </summary>
+                                <div class="flex flex-col gap-3 pt-3">
+                                    <button type="button" class="hd-btn sm self-start" :disabled="translating || ! form.name.trim()" @click="translate">
+                                        <hd-spinner v-if="translating" :size="14"></hd-spinner><i v-else class="las la-magic"></i> Traduire avec l'IA
+                                    </button>
+                                    <div>
+                                        <label class="hd-label" for="p_name_ar">Nom en arabe</label>
+                                        <input id="p_name_ar" dir="rtl" class="hd-input" v-model="form.web.name_ar" />
+                                    </div>
+                                    <div>
+                                        <label class="hd-label" for="p_name_en">Nom en anglais</label>
+                                        <input id="p_name_en" class="hd-input" v-model="form.web.name_en" />
+                                    </div>
+                                    <div>
+                                        <label class="hd-label" for="p_short_ar">Résumé en arabe</label>
+                                        <textarea id="p_short_ar" dir="rtl" class="hd-textarea" rows="2" maxlength="400" v-model="form.web.short_ar"></textarea>
+                                    </div>
+                                    <div>
+                                        <label class="hd-label" for="p_short_en">Résumé en anglais</label>
+                                        <textarea id="p_short_en" class="hd-textarea" rows="2" maxlength="400" v-model="form.web.short_en"></textarea>
+                                    </div>
+                                    <div>
+                                        <label class="hd-label" for="p_desc_ar">Description en arabe</label>
+                                        <textarea id="p_desc_ar" dir="rtl" class="hd-textarea" rows="3" v-model="form.web.description_ar"></textarea>
+                                    </div>
+                                    <div>
+                                        <label class="hd-label" for="p_desc_en">Description en anglais</label>
+                                        <textarea id="p_desc_en" class="hd-textarea" rows="3" v-model="form.web.description_en"></textarea>
+                                    </div>
+                                    <p class="hd-help">Laissés vides, le nom et la description en français sont affichés.</p>
+                                </div>
+                            </details>
+                        </template>
+                        <p v-if="form.web.push_error" class="hd-error"><i class="las la-exclamation-triangle"></i> {{ form.web.push_error }}</p>
+                        <a v-if="form.web.url && form.web.state === 'online'" :href="form.web.url" target="_blank" rel="noopener" class="hd-link"><i class="las la-external-link-alt"></i> Voir sur la boutique</a>
+                        <p v-if="! form.web.shop_connected" class="hd-help">La boutique n'est pas encore connectée : la fiche sera envoyée dès la connexion (<a :href="url( '/dashboard/boutique/connexion' )" class="hd-link">Boutique en ligne › Connexion</a>).</p>
+                    </div>
+                </section>
+
                 <!-- Organisation -->
                 <section class="hd-card">
                     <div class="hd-card-head"><h2 class="hd-card-title"><i class="las la-sitemap"></i> Classement</h2></div>
@@ -180,7 +261,25 @@ import HdPageHeader from './components/HdPageHeader.vue';
 import HdSelect from './components/HdSelect.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdImageUploader from './components/HdImageUploader.vue';
-import { api, url, number, notifyError, notifySuccess, errorMessage } from './shared';
+import { api, url, number, notifyError, notifySuccess, errorMessage, webListingStates, webBadges, status } from './shared';
+
+const blankWeb = () => ({
+    published: false,
+    featured: false,
+    badge: null as string | null,
+    compare_at_price: null as number | null,
+    name_ar: '',
+    name_en: '',
+    short_fr: '',
+    short_ar: '',
+    short_en: '',
+    description_ar: '',
+    description_en: '',
+    state: 'off',
+    push_error: null as string | null,
+    url: null as string | null,
+    shop_connected: true,
+});
 
 const blankForm = () => ({
     name: '',
@@ -198,6 +297,7 @@ const blankForm = () => ({
     units: [] as any[],
     images: [] as any[],
     opening_stock: null as number | null,
+    web: blankWeb(),
 });
 
 export default {
@@ -208,6 +308,9 @@ export default {
         return {
             loading: true,
             saving: false,
+            translating: false,
+            translationsOpen: false,
+            webBadges,
             options: { categories: [], brands: [], unit_groups: [], default_unit_group: null } as any,
             form: blankForm(),
             errors: {} as Record<string, string>,
@@ -228,6 +331,10 @@ export default {
     computed: {
         isEdit() {
             return !! this.props.id;
+        },
+        onlineState() {
+            const key = ! this.form.web.published && this.form.web.state !== 'pending' ? 'off' : this.form.web.state;
+            return status( webListingStates, key );
         },
         categoryOptions() {
             return this.options.categories.map( c => ({ value: c.id, label: c.name }) );
@@ -258,7 +365,7 @@ export default {
             this.options = await api( 'get', url( '/api/hdental/products/options' ) );
             if ( this.isEdit ) {
                 const product = await api( 'get', url( `/api/hdental/products/${this.props.id}` ) );
-                this.form = { ...blankForm(), ...product, description: product.description || '', images: product.images || [] };
+                this.form = { ...blankForm(), ...product, description: product.description || '', images: product.images || [], web: { ...blankWeb(), ...( product.web || {} ) } };
             } else {
                 this.form.unit_group_id = this.options.default_unit_group;
                 this.form.name = this.props.prefillName || '';
@@ -302,6 +409,24 @@ export default {
             const sale = Number( unit.sale_price || 0 );
             return sale > 0 ? ( ( sale - Number( unit.cost || 0 ) ) / sale ) * 100 : 0;
         },
+        async translate() {
+            this.translating = true;
+            try {
+                const body = { name: this.form.name, short_fr: this.form.web.short_fr, description: this.form.description };
+                const result = await api( 'post', url( this.isEdit ? `/api/hdental/webshop/catalog/${this.props.id}/translate` : '/api/hdental/webshop/catalog/translate' ), body );
+                Object.entries( result.data.texts || {} ).forEach( ( [ key, value ]: any ) => {
+                    if ( value ) {
+                        this.form.web[ key ] = value;
+                    }
+                });
+                this.translationsOpen = true;
+                notifySuccess( result.message );
+            } catch ( error ) {
+                notifyError( error );
+            } finally {
+                this.translating = false;
+            }
+        },
         generateSku() {
             this.form.sku = 'HD-' + String( Date.now() ).slice( -6 );
         },
@@ -343,6 +468,19 @@ export default {
                 ...this.form,
                 units: this.form.units.map( unit => ({ unit_id: unit.unit_id, sale_price: Number( unit.sale_price || 0 ), wholesale_price: Number( unit.sale_price || 0 ), cost: Number( unit.cost || 0 ), low_quantity: Number( unit.low_quantity || 0 ) }) ),
                 images: this.form.images.map( image => ({ url: image.url, featured: !! image.featured }) ),
+                web: {
+                    published: this.form.web.published,
+                    featured: this.form.web.featured,
+                    badge: this.form.web.badge,
+                    compare_at_price: this.form.web.compare_at_price || null,
+                    name_ar: this.form.web.name_ar,
+                    name_en: this.form.web.name_en,
+                    short_fr: this.form.web.short_fr,
+                    short_ar: this.form.web.short_ar,
+                    short_en: this.form.web.short_en,
+                    description_ar: this.form.web.description_ar,
+                    description_en: this.form.web.description_en,
+                },
             };
             try {
                 const result = this.isEdit
@@ -350,7 +488,7 @@ export default {
                     : await api( 'post', url( '/api/hdental/products' ), payload );
                 notifySuccess( result.message );
                 if ( another ) {
-                    const keep = { unit_group_id: this.form.unit_group_id, category_id: this.form.category_id, brand_id: this.form.brand_id };
+                    const keep = { unit_group_id: this.form.unit_group_id, category_id: this.form.category_id, brand_id: this.form.brand_id, web: { ...blankWeb(), published: this.form.web.published, shop_connected: this.form.web.shop_connected } };
                     this.form = { ...blankForm(), ...keep };
                     this.addUnit();
                     this.$nextTick( () => ( this.$refs.name as HTMLInputElement )?.focus() );
