@@ -285,6 +285,52 @@ final class HDentalHostedAssistantTest extends TestCase
         $this->assertSame( 'Lina 2', app( AssistantSettings::class )->get( 'name' ), 'The POS keeps the settings until the shop accepts them.' );
     }
 
+    public function test_conversations_can_be_deleted_here_and_on_the_shop(): void
+    {
+        Http::fake( [
+            self::SHOP . '/api/integration/assistant/feed*' => Http::response( $this->feed() ),
+            self::SHOP . '/api/integration/assistant/conversations/*' => Http::response( [ 'deleted' => true ] ),
+        ] );
+        $this->hosted()->pull();
+        $conversation = ChatConversation::where( 'token', 'tok-hosted-0001-abcdefghijklmnopqrstuvwxyz' )->firstOrFail();
+        $order = WebOrder::create( [ 'number' => 'HD-TEST-DEL-1', 'source' => WebOrder::SOURCE_WHATSAPP, 'status' => 'pending', 'customer_name' => 'Dr Hosted', 'conversation_id' => $conversation->id, 'items' => [], 'events' => [] ] );
+        $other = $this->hosted()->mirrorConversation( array_merge( $this->feed()[ 'conversations' ][ 0 ], [ 'token' => 'tok-hosted-0002-abcdefghijklmnopqrstuvwxyz' ] ) );
+
+        $this->deleteJson( '/api/hdental/assistant/conversations/' . $conversation->id )->assertOk();
+
+        $this->assertNull( ChatConversation::find( $conversation->id ) );
+        $this->assertSame( 0, ChatMessage::where( 'conversation_id', $conversation->id )->count() );
+        $this->assertSame( 0, ChatDemand::where( 'conversation_id', $conversation->id )->count() );
+        $this->assertNull( $order->fresh()->conversation_id, 'The order it produced stays, unlinked.' );
+        Http::assertSent( fn( Request $request ) => $request->method() === 'DELETE' && str_ends_with( $request->url(), '/assistant/conversations/tok-hosted-0001-abcdefghijklmnopqrstuvwxyz' ) );
+
+        $this->postJson( '/api/hdental/assistant/conversations/delete', [ 'ids' => [ $other->id ] ] )->assertOk()->assertJsonPath( 'data.count', 1 );
+        $this->assertNull( ChatConversation::find( $other->id ) );
+    }
+
+    public function test_a_conversation_already_gone_on_the_shop_is_still_deleted_here(): void
+    {
+        Http::fake( [ self::SHOP . '/api/integration/assistant/conversations/*' => Http::response( [ 'code' => 'CONVERSATION_NOT_FOUND' ], 404 ) ] );
+        $conversation = $this->hosted()->mirrorConversation( $this->feed()[ 'conversations' ][ 0 ] );
+
+        $this->deleteJson( '/api/hdental/assistant/conversations/' . $conversation->id )->assertOk();
+        $this->assertNull( ChatConversation::find( $conversation->id ) );
+    }
+
+    public function test_web_orders_can_be_deleted_but_not_once_invoiced(): void
+    {
+        Http::fake( [ self::SHOP . '/api/integration/orders/*' => Http::response( [ 'deleted' => true, 'restocked' => true ] ) ] );
+        $order = WebOrder::create( [ 'number' => 'HD-TEST-DEL-2', 'web_id' => 99, 'source' => WebOrder::SOURCE_WEB, 'status' => 'pending', 'customer_name' => 'Test', 'items' => [], 'events' => [] ] );
+        $invoiced = WebOrder::create( [ 'number' => 'HD-TEST-DEL-3', 'web_id' => 100, 'source' => WebOrder::SOURCE_WEB, 'status' => 'confirmed', 'customer_name' => 'Test', 'items' => [], 'events' => [], 'order_id' => 1 ] );
+
+        $this->deleteJson( '/api/hdental/web-orders/' . $order->id )->assertOk();
+        $this->assertNull( WebOrder::find( $order->id ) );
+        Http::assertSent( fn( Request $request ) => $request->method() === 'DELETE' && str_ends_with( $request->url(), '/orders/HD-TEST-DEL-2' ) );
+
+        $this->deleteJson( '/api/hdental/web-orders/' . $invoiced->id )->assertStatus( 403 );
+        $this->assertNotNull( WebOrder::find( $invoiced->id ), 'An invoiced order is kept (legal document).' );
+    }
+
     public function test_assistant_orders_are_linked_to_their_conversation_and_pushed_back(): void
     {
         $conversation = $this->hosted()->mirrorConversation( $this->feed()[ 'conversations' ][ 0 ] );

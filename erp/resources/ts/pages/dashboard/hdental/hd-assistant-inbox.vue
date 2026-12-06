@@ -20,6 +20,12 @@
                             <input v-model="search" class="hd-input sm w-full" type="search" placeholder="Nom, téléphone, message…" aria-label="Rechercher" @input="debouncedLoad" />
                         </div>
                         <hd-select v-model="channel" :options="channelOptions" size="sm" :block="false" min-width="120px" aria-label="Canal" @change="loadList"></hd-select>
+                        <button v-if="props.canConfigure" type="button" class="hd-btn icon sm" :class="{ primary: selecting }" title="Sélectionner pour supprimer" aria-label="Sélectionner pour supprimer" @click="toggleSelecting"><i class="las la-tasks"></i></button>
+                    </div>
+                    <div v-if="selecting" class="flex items-center gap-2 rounded-xl bg-[#fff4f2] px-3 py-2">
+                        <span class="text-[12.5px] font-semibold hd-navy flex-auto">{{ selected.length }} sélectionnée(s)</span>
+                        <button type="button" class="hd-btn xs ghost" @click="selected = selected.length === conversations.length ? [] : conversations.map( c => c.id )">{{ selected.length === conversations.length ? 'Aucune' : 'Toutes' }}</button>
+                        <button type="button" class="hd-btn xs danger" :disabled="! selected.length || busy" @click="deleteSelected"><i class="las la-trash"></i> Supprimer</button>
                     </div>
                 </div>
                 <div class="flex-auto overflow-y-auto hd-scroll min-h-0">
@@ -29,7 +35,8 @@
                         <span class="hd-empty-title">Aucune conversation</span>
                         <span>Les échanges du site et de WhatsApp apparaîtront ici.</span>
                     </div>
-                    <button v-for="item of conversations" :key="item.id" type="button" class="w-full text-left px-4 py-3 flex gap-3 border-b border-[#f1f4fb] hover:bg-[#f8faff] transition" :class="{ '!bg-[#eef4ff]': current && current.id === item.id }" @click="open( item.id )">
+                    <button v-for="item of conversations" :key="item.id" type="button" class="w-full text-left px-4 py-3 flex gap-3 border-b border-[#f1f4fb] hover:bg-[#f8faff] transition" :class="{ '!bg-[#eef4ff]': ( current && current.id === item.id ) || selected.includes( item.id ) }" @click="selecting ? toggleSelected( item.id ) : open( item.id )">
+                        <span v-if="selecting" class="flex items-center shrink-0"><input type="checkbox" class="w-4 h-4 accent-[#0f5ffd] pointer-events-none" :checked="selected.includes( item.id )" :aria-label="'Sélectionner ' + ( item.contact_name || 'Visiteur' )" /></span>
                         <span class="relative h-10 w-10 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0" :class="item.channel === 'whatsapp' ? 'bg-[#e7f8ee] text-[#1faa59]' : 'bg-[#eaf2ff] text-[#0b6bff]'">
                             {{ initials( item.contact_name || 'Visiteur' ) }}
                             <i class="absolute -bottom-0.5 -right-0.5 h-4.5 w-4.5 rounded-full bg-white flex items-center justify-center text-[12px]" :class="channelIcon( item.channel )"></i>
@@ -78,6 +85,7 @@
                             <button v-else type="button" class="hd-btn sm" :disabled="busy" @click="setStatus( 'bot' )"><i class="las la-robot"></i> Rendre à l'assistant</button>
                             <button v-if="current.status !== 'closed'" type="button" class="hd-btn sm ghost" :disabled="busy" @click="setStatus( 'closed' )"><i class="las la-check"></i> Clôturer</button>
                         </div>
+                        <button v-if="props.canConfigure" type="button" class="hd-btn icon sm ghost danger" :disabled="busy" title="Supprimer la conversation" aria-label="Supprimer la conversation" @click="deleteCurrent"><i class="las la-trash"></i></button>
                     </div>
 
                     <div v-if="current.meta && current.meta.handoff_reason" class="mx-5 mt-4 rounded-xl border border-[#fde2c4] bg-[#fff8f0] px-4 py-2.5 text-[13px] text-[#9a4a00]">
@@ -113,7 +121,7 @@ import HdPageHeader from './components/HdPageHeader.vue';
 import HdBadge from './components/HdBadge.vue';
 import HdSelect from './components/HdSelect.vue';
 import HdChatMessage from './components/HdChatMessage.vue';
-import { api, url, money, date, relativeTime, initials, debounce, notifyError, notifySuccess, chatChannels } from './shared';
+import { api, url, money, date, relativeTime, initials, debounce, notifyError, notifySuccess, confirmAction, chatChannels } from './shared';
 
 export default {
     name: 'hd-assistant-inbox',
@@ -133,6 +141,8 @@ export default {
             draft: '',
             sending: false,
             busy: false,
+            selecting: false,
+            selected: [] as number[],
             timer: 0 as any,
         };
     },
@@ -247,6 +257,49 @@ export default {
                 if ( grew ) {
                     this.scrollDown();
                 }
+            }
+        },
+        toggleSelecting() {
+            this.selecting = ! this.selecting;
+            this.selected = [];
+        },
+        toggleSelected( id: number ) {
+            this.selected = this.selected.includes( id ) ? this.selected.filter( other => other !== id ) : [ ...this.selected, id ];
+        },
+        async deleteSelected() {
+            if ( ! await confirmAction( 'Supprimer les conversations', `Supprimer ${this.selected.length} conversation(s) avec leurs messages, ici et sur la boutique ? Les commandes qu'elles ont créées restent. Action définitive.`, { confirmLabel: 'Supprimer', tone: 'danger' } ) ) {
+                return;
+            }
+            this.busy = true;
+            try {
+                const result = await api( 'post', url( '/api/hdental/assistant/conversations/delete' ), { ids: this.selected } );
+                notifySuccess( result.message );
+                if ( this.current && this.selected.includes( this.current.id ) ) {
+                    this.current = null;
+                }
+                this.selected = [];
+                this.selecting = false;
+                await this.loadList();
+            } catch ( error ) {
+                notifyError( error );
+            } finally {
+                this.busy = false;
+            }
+        },
+        async deleteCurrent() {
+            if ( ! await confirmAction( 'Supprimer la conversation', 'La conversation et ses messages sont supprimés ici et sur la boutique. Les commandes qu\'elle a créées restent. Action définitive.', { confirmLabel: 'Supprimer', tone: 'danger' } ) ) {
+                return;
+            }
+            this.busy = true;
+            try {
+                const result = await api( 'delete', url( `/api/hdental/assistant/conversations/${this.current.id}` ) );
+                notifySuccess( result.message );
+                this.current = null;
+                await this.loadList();
+            } catch ( error ) {
+                notifyError( error );
+            } finally {
+                this.busy = false;
             }
         },
         async setStatus( status: string ) {

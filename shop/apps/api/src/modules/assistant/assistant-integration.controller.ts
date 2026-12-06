@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DbService } from '../../common/db.service.js';
@@ -184,6 +184,19 @@ export class AssistantIntegrationController {
       [dto.status ?? null, needs, conversation.id],
     );
     return this.assistant.conversation(token);
+  }
+
+  /** Deletes a conversation with its messages and demands (orders it produced stay, unlinked). */
+  @Delete('conversations/:token')
+  async deleteConversation(@Param('token') token: string) {
+    const conversation = await this.assistant.conversationOrFail(token);
+    await this.db.batch([
+      this.db.prepare('UPDATE orders SET conversation_id = NULL WHERE conversation_id = ?', [conversation.id]),
+      this.db.prepare('DELETE FROM chat_demands WHERE conversation_id = ?', [conversation.id]),
+      this.db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?', [conversation.id]),
+      this.db.prepare('DELETE FROM chat_conversations WHERE id = ?', [conversation.id]),
+    ]);
+    return { deleted: true };
   }
 
   /** Test conversation from the POS settings page, answered by the real hosted assistant. */

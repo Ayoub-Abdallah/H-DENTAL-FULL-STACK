@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { env } from 'cloudflare:workers';
 import { NotifierService } from '../../common/mail/notifier.service.js';
@@ -47,6 +47,12 @@ export class IntegrationController {
       await this.notifier.orderStatusChanged(order, dto.note, siteUrl(req)).catch((err) => console.error('Status e-mail failed', err));
     }
     return order;
+  }
+
+  /** Deletes an order (test orders): its stock comes back unless it was cancelled already. */
+  @Delete('orders/:number')
+  deleteOrder(@Param('number') number: string) {
+    return this.integration.deleteOrder(number.trim().toUpperCase());
   }
 
   @Post('stock')

@@ -1,0 +1,87 @@
+# Builds the Windows installer of the H Dental POS (erp/desktop), installs it on a clean
+# Windows machine and checks that the POS starts with its data. The installer is attached
+# to the run (Actions › this run › Artifacts).
+#
+# Data shipped with the installer: the pos-data.zip asset of a private release of this
+# repository (database dump, uploaded files, configuration), made with
+# erp/desktop/scripts/export-data.sh.
+name: Windows POS installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_release:
+        description: Release holding pos-data.zip (leave empty for an empty POS)
+        default: pos-data
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-pos
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, ctype, curl, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, sodium, zip, exif, sockets
+          tools: composer:v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the POS data
+        if: inputs.data_release != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.data_release }}" --repo "${{ github.repository }}" --pattern pos-data.zip --dir "$env:RUNNER_TEMP"
+
+      - name: Prepare PHP, MariaDB, nginx and the POS
+        shell: pwsh
+        run: ./erp/desktop/scripts/prepare-bundle.ps1 -PosDir erp -Out erp/desktop/bundle -DataPack "$env:RUNNER_TEMP/pos-data.zip"
+
+      - name: Build the installer
+        working-directory: erp/desktop
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --publish never
+          Get-ChildItem dist -Filter *.exe | ForEach-Object { "{0} ({1:N0} MB)" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Install on this Windows machine and test
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem erp/desktop/dist -Filter 'H-Dental-POS-Setup-*.exe' | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = 'C:\Program Files\H Dental POS\H Dental POS.exe'
+          if (-not (Test-Path $exe)) { throw "Not installed: $exe" }
+          if (-not (Get-NetFirewallRule -DisplayName 'H Dental POS' -ErrorAction SilentlyContinue)) { throw 'Firewall rule missing' }
+          $run = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
+          $result = "$env:ProgramData\H Dental POS\smoke-test.json"
+          if (Test-Path $result) { Get-Content $result }
+          Get-ChildItem "$env:ProgramData\H Dental POS\logs" -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+          if ($run.ExitCode -ne 0) { throw "Smoke test failed (exit $($run.ExitCode))" }
+
+      - name: Second start (existing data, as after a restart)
+        shell: pwsh
+        run: |
+          $run = Start-Process -FilePath 'C:\Program Files\H Dental POS\H Dental POS.exe' -ArgumentList '--smoke-test' -Wait -PassThru
+          Get-Content "$env:ProgramData\H Dental POS\smoke-test.json"
+          if ($run.ExitCode -ne 0) { throw "Second start failed (exit $($run.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: H-Dental-POS-Windows
+          path: erp/desktop/dist/H-Dental-POS-Setup-*.exe
+          retention-days: 30
+          if-no-files-found: error

@@ -176,6 +176,7 @@ Route::prefix( 'hdental' )->group( function () {
     Route::middleware( NsRestrictMiddleware::arguments( 'hdental.manage.web-orders' ) )->group( function () {
         Route::post( 'web-orders/{webOrder}/status', [ WebOrdersController::class, 'updateStatus' ] )->whereNumber( 'webOrder' );
         Route::post( 'web-orders/{webOrder}/invoice', [ WebOrdersController::class, 'invoice' ] )->whereNumber( 'webOrder' )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
+        Route::delete( 'web-orders/{webOrder}', [ WebOrdersController::class, 'destroy' ] )->whereNumber( 'webOrder' )->middleware( NsRestrictMiddleware::arguments( 'hdental.manage.webshop' ) );
         Route::post( 'webshop/sync', [ WebOrdersController::class, 'sync' ] );
     } );
     Route::middleware( NsRestrictMiddleware::arguments( 'hdental.manage.webshop' ) )->group( function () {
@@ -222,5 +223,7 @@ Route::prefix( 'hdental' )->group( function () {
         Route::post( 'assistant/knowledge/starter', [ AssistantController::class, 'knowledgeStarter' ] );
         Route::put( 'assistant/knowledge/{article}', [ AssistantController::class, 'knowledgeUpdate' ] )->whereNumber( 'article' );
         Route::delete( 'assistant/knowledge/{article}', [ AssistantController::class, 'knowledgeDestroy' ] )->whereNumber( 'article' );
+        Route::delete( 'assistant/conversations/{conversation}', [ AssistantController::class, 'destroyConversation' ] )->whereNumber( 'conversation' );
+        Route::post( 'assistant/conversations/delete', [ AssistantController::class, 'destroyConversations' ] );
     } );
 } );

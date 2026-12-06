@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\HDental;
 use App\Exceptions\NotAllowedException;
 use App\Http\Controllers\DashboardController;
 use App\Models\HDental\ChatConversation;
+use App\Models\HDental\ChatDemand;
 use App\Models\HDental\ChatMessage;
 use App\Models\HDental\KbArticle;
 use App\Models\HDental\WebOrder;
@@ -18,6 +19,7 @@ use App\Services\HDental\Assistant\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -393,6 +395,51 @@ class AssistantController extends DashboardController
         };
 
         return $this->success( $message, $this->conversation( $conversation ) );
+    }
+
+    public function destroyConversation( ChatConversation $conversation )
+    {
+        $this->deleteConversations( collect( [ $conversation ] ) );
+
+        return $this->success( __( 'Conversation supprimée.' ) );
+    }
+
+    /**
+     * Several conversations at once (e.g. test conversations).
+     */
+    public function destroyConversations( Request $request )
+    {
+        $data = $request->validate( [ 'ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer' ] );
+        $conversations = ChatConversation::whereIn( 'id', $data[ 'ids' ] )->get();
+        $this->deleteConversations( $conversations );
+
+        return $this->success( sprintf( __( '%d conversation(s) supprimée(s).' ), $conversations->count() ), [ 'count' => $conversations->count() ] );
+    }
+
+    /**
+     * Removes conversations from the shop (when the assistant is hosted there) and from the POS:
+     * messages and demands go with them, orders they produced stay (unlinked).
+     *
+     * @param \Illuminate\Support\Collection<int, ChatConversation> $conversations
+     */
+    protected function deleteConversations( $conversations ): void
+    {
+        foreach ( $conversations as $conversation ) {
+            if ( $this->hosted->isActive() && $conversation->channel !== ChatConversation::CHANNEL_TEST ) {
+                try {
+                    $this->hosted->deleteConversation( $conversation );
+                } catch ( Throwable $exception ) {
+                    throw new NotAllowedException( __( 'La conversation n\'a pas pu être supprimée sur la boutique : ' ) . $this->webShopError( $exception ) );
+                }
+            }
+
+            DB::transaction( function () use ( $conversation ) {
+                ChatMessage::where( 'conversation_id', $conversation->id )->delete();
+                ChatDemand::where( 'conversation_id', $conversation->id )->delete();
+                WebOrder::where( 'conversation_id', $conversation->id )->update( [ 'conversation_id' => null ] );
+                $conversation->delete();
+            } );
+        }
     }
 
     public function analytics( Request $request, AssistantAnalytics $analytics )

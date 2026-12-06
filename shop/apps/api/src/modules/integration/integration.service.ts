@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DbService, type Param } from '../../common/db.service.js';
 import { mediaUrl } from '../../common/mappers.js';
 import { slugify } from '../../common/util.js';
@@ -57,6 +57,29 @@ export class IntegrationService {
   async setStatus(number: string, status: Parameters<OrdersService['setStatus']>[1], note?: string) {
     const order = await this.orders.byNumber(number);
     return this.orders.setStatus(order.id, status, note);
+  }
+
+  async deleteOrder(number: string) {
+    const order = await this.db.first<{ id: number; status: string }>('SELECT id, status FROM orders WHERE number = ?', [number]);
+    if (!order) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
+    const statements = [];
+    if (order.status !== 'cancelled') {
+      statements.push(
+        this.db.prepare(
+          `UPDATE products SET stock = stock + (SELECT SUM(quantity) FROM order_items oi WHERE oi.order_id = ? AND oi.product_id = products.id),
+             sales_count = MAX(0, sales_count - (SELECT SUM(quantity) FROM order_items oi WHERE oi.order_id = ? AND oi.product_id = products.id))
+           WHERE id IN (SELECT product_id FROM order_items WHERE order_id = ? AND product_id IS NOT NULL)`,
+          [order.id, order.id, order.id],
+        ),
+      );
+    }
+    statements.push(
+      this.db.prepare('DELETE FROM order_events WHERE order_id = ?', [order.id]),
+      this.db.prepare('DELETE FROM order_items WHERE order_id = ?', [order.id]),
+      this.db.prepare('DELETE FROM orders WHERE id = ?', [order.id]),
+    );
+    await this.db.batch(statements);
+    return { deleted: true, restocked: order.status !== 'cancelled' };
   }
 
   async updateStock(dto: StockDto) {

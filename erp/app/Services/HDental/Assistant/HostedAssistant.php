@@ -360,6 +360,18 @@ class HostedAssistant
         return $message;
     }
 
+    /**
+     * Deletes the conversation on the shop (already gone there is fine).
+     */
+    public function deleteConversation( ChatConversation $conversation ): void
+    {
+        $response = $this->shop->client()->delete( 'assistant/conversations/' . rawurlencode( $conversation->token ) );
+
+        if ( $response->status() !== 404 ) {
+            $response->throw();
+        }
+    }
+
     public function setStatus( ChatConversation $conversation, ?string $status, ?bool $needsAttention ): void
     {
         $this->shop->client()->post( 'assistant/conversations/' . rawurlencode( $conversation->token ) . '/status', array_filter( [

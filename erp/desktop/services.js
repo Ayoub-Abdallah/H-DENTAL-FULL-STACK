@@ -1,0 +1,493 @@
+/**
+ * H Dental POS — local services of the Windows application.
+ *
+ * Everything runs on the PC where the POS is installed:
+ *   MariaDB  127.0.0.1:3307            database (data in ProgramData, kept on updates and uninstall)
+ *   php-cgi  127.0.0.1:9101…9104       PHP workers (restarted automatically)
+ *   nginx    0.0.0.0:8900              the POS, for this PC and the other PCs of the shop network
+ *   schedule every minute              online shop / assistant synchronisation (php artisan schedule:run)
+ *
+ * First launch: the database is created and filled with the data shipped in the installer
+ * (bundle/seed), the uploaded files are copied and the configuration (.env) is written.
+ */
+'use strict';
+
+const { spawn, spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+
+const HTTP_PORT = 8900;
+const DB_PORT = 3307;
+const PHP_PORTS = [9101, 9102, 9103, 9104];
+
+class Services {
+  /**
+   * @param {{ resources: string, data: string, onStatus?: (text: string) => void }} options
+   */
+  constructor({ resources, data, onStatus }) {
+    this.res = resources;
+    this.data = data;
+    this.onStatus = onStatus || (() => {});
+    this.children = new Map();
+    this.stopping = false;
+    this.scheduleTimer = null;
+    this.scheduleRunning = false;
+
+    this.php = path.join(this.res, 'php');
+    this.phpExe = path.join(this.php, 'php.exe');
+    this.phpCgi = path.join(this.php, 'php-cgi.exe');
+    this.phpIni = path.join(this.data, 'php', 'php.ini');
+    this.maria = path.join(this.res, 'mariadb', 'bin');
+    this.nginxDir = path.join(this.res, 'nginx');
+    this.pos = path.join(this.res, 'pos');
+    this.seed = path.join(this.res, 'seed');
+
+    this.dbData = path.join(this.data, 'mysql');
+    this.storage = path.join(this.data, 'storage');
+    this.envFile = path.join(this.data, 'pos.env');
+    this.secretsFile = path.join(this.data, 'secrets.json');
+    this.logDir = path.join(this.data, 'logs');
+    this.nginxPrefix = path.join(this.data, 'nginx');
+  }
+
+  // ---------- helpers ----------
+
+  log(message) {
+    const line = `[${new Date().toISOString()}] ${message}\n`;
+    try {
+      fs.mkdirSync(this.logDir, { recursive: true });
+      fs.appendFileSync(path.join(this.logDir, 'desktop.log'), line);
+    } catch {
+      // logging must never stop the POS
+    }
+  }
+
+  status(text) {
+    this.log(text);
+    this.onStatus(text);
+  }
+
+  env(extra = {}) {
+    return {
+      ...process.env,
+      PATH: `${this.php};${this.maria};${process.env.PATH || ''}`,
+      PHPRC: path.dirname(this.phpIni),
+      LARAVEL_STORAGE_PATH: this.storage,
+      APP_SERVICES_CACHE: path.join(this.data, 'cache', 'services.php'),
+      APP_PACKAGES_CACHE: path.join(this.data, 'cache', 'packages.php'),
+      ...extra,
+    };
+  }
+
+  secrets() {
+    return JSON.parse(fs.readFileSync(this.secretsFile, 'utf8'));
+  }
+
+  waitForPort(port, host = '127.0.0.1', timeoutMs = 60_000) {
+    const started = Date.now();
+    return new Promise((resolve, reject) => {
+      const attempt = () => {
+        const socket = net.connect(port, host);
+        socket.once('connect', () => {
+          socket.destroy();
+          resolve();
+        });
+        socket.once('error', () => {
+          socket.destroy();
+          if (Date.now() - started > timeoutMs) reject(new Error(`Le service du port ${port} ne démarre pas.`));
+          else setTimeout(attempt, 400);
+        });
+      };
+      attempt();
+    });
+  }
+
+  portInUse(port) {
+    return new Promise((resolve) => {
+      const server = net.createServer();
+      server.once('error', () => resolve(true));
+      server.once('listening', () => server.close(() => resolve(false)));
+      server.listen(port, '0.0.0.0');
+    });
+  }
+
+  httpGet(url, timeoutMs = 15_000) {
+    return new Promise((resolve, reject) => {
+      const req = http.get(url, { timeout: timeoutMs }, (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      });
+      req.on('timeout', () => req.destroy(new Error('timeout')));
+      req.on('error', reject);
+    });
+  }
+
+  /** Runs a command to completion (used for setup steps, migrations, backups). */
+  run(command, args, { input, cwd, timeoutMs = 10 * 60_000, env } = {}) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(command, args, { cwd: cwd || this.pos, env: env || this.env(), windowsHide: true });
+      let out = '';
+      let err = '';
+      const timer = setTimeout(() => child.kill(), timeoutMs);
+      child.stdout.on('data', (d) => (out += d));
+      child.stderr.on('data', (d) => (err += d));
+      child.on('error', (e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve(out);
+        else reject(new Error(`${path.basename(command)} ${args.slice(0, 2).join(' ')} → code ${code}: ${(err || out).slice(-800)}`));
+      });
+      if (input) {
+        if (typeof input === 'string' && fs.existsSync(input)) fs.createReadStream(input).pipe(child.stdin);
+        else child.stdin.end(input);
+      } else {
+        child.stdin.end();
+      }
+    });
+  }
+
+  artisan(args, options = {}) {
+    return this.run(this.phpExe, ['artisan', ...args], options);
+  }
+
+  /** Long-running process, restarted when it stops unexpectedly. */
+  keep(name, command, args, options = {}) {
+    if (this.stopping) return;
+    const logStream = fs.createWriteStream(path.join(this.logDir, `${name}.log`), { flags: 'a' });
+    const child = spawn(command, args, { cwd: options.cwd || this.pos, env: options.env || this.env(), windowsHide: true });
+    child.stdout.pipe(logStream);
+    child.stderr.pipe(logStream);
+    this.children.set(name, child);
+    child.on('exit', (code) => {
+      this.children.delete(name);
+      if (!this.stopping) {
+        this.log(`${name} s'est arrêté (code ${code}), redémarrage…`);
+        setTimeout(() => this.keep(name, command, args, options), 1000);
+      }
+    });
+    return child;
+  }
+
+  // ---------- first launch ----------
+
+  isInstalled() {
+    return fs.existsSync(path.join(this.dbData, 'nexopos')) && fs.existsSync(this.envFile) && fs.existsSync(this.secretsFile);
+  }
+
+  copyDir(from, to) {
+    if (!fs.existsSync(from)) return;
+    fs.mkdirSync(to, { recursive: true });
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      const source = path.join(from, entry.name);
+      const target = path.join(to, entry.name);
+      if (entry.isDirectory()) this.copyDir(source, target);
+      else if (!fs.existsSync(target)) fs.copyFileSync(source, target);
+    }
+  }
+
+  prepareFolders() {
+    for (const dir of [
+      this.data,
+      this.logDir,
+      path.join(this.data, 'cache'),
+      path.join(this.data, 'php'),
+      path.join(this.data, 'tmp'),
+      path.join(this.data, 'backups'),
+      path.join(this.nginxPrefix, 'logs'),
+      path.join(this.nginxPrefix, 'temp'),
+      path.join(this.storage, 'app', 'public'),
+      path.join(this.storage, 'framework', 'cache', 'data'),
+      path.join(this.storage, 'framework', 'sessions'),
+      path.join(this.storage, 'framework', 'views'),
+      path.join(this.storage, 'logs'),
+      path.join(this.storage, 'fonts'),
+    ]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    this.writeTemplate('php.ini', this.phpIni);
+  }
+
+  writeTemplate(name, target) {
+    const template = fs.readFileSync(path.join(__dirname, 'templates', name), 'utf8');
+    const slash = (p) => p.replace(/\\/g, '/');
+    const content = template
+      .replace(/%RES%/g, slash(this.res))
+      .replace(/%DATA%/g, slash(this.data))
+      .replace(/%HTTP_PORT%/g, String(HTTP_PORT))
+      .replace(/%PHP_UPSTREAMS%/g, PHP_PORTS.map((p) => `server 127.0.0.1:${p};`).join(' '));
+    fs.writeFileSync(target, content);
+  }
+
+  async firstLaunch() {
+    this.status('Première installation : création de la base de données…');
+    const rootPassword = crypto.randomBytes(18).toString('base64url');
+    const dbPassword = crypto.randomBytes(18).toString('base64url');
+
+    if (fs.existsSync(this.dbData)) fs.rmSync(this.dbData, { recursive: true, force: true });
+    await this.run(path.join(this.maria, 'mariadb-install-db.exe'), [
+      `--datadir=${this.dbData}`,
+      `--password=${rootPassword}`,
+      `--port=${DB_PORT}`,
+    ]);
+    fs.writeFileSync(this.secretsFile, JSON.stringify({ rootPassword, dbPassword }, null, 2));
+    await this.startDatabase();
+
+    const sql = [
+      'CREATE DATABASE IF NOT EXISTS nexopos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+      `CREATE USER IF NOT EXISTS 'nexopos'@'localhost' IDENTIFIED BY '${dbPassword}';`,
+      `CREATE USER IF NOT EXISTS 'nexopos'@'127.0.0.1' IDENTIFIED BY '${dbPassword}';`,
+      "GRANT ALL PRIVILEGES ON nexopos.* TO 'nexopos'@'localhost';",
+      "GRANT ALL PRIVILEGES ON nexopos.* TO 'nexopos'@'127.0.0.1';",
+      'FLUSH PRIVILEGES;',
+    ].join('\n');
+    await this.run(path.join(this.maria, 'mariadb.exe'), ['-uroot', `-p${rootPassword}`, `-P${DB_PORT}`, '-h127.0.0.1'], { input: sql });
+
+    this.status('Première installation : import des données H Dental…');
+    const dump = path.join(this.seed, 'nexopos.sql');
+    if (fs.existsSync(dump)) {
+      await this.run(path.join(this.maria, 'mariadb.exe'), ['-uroot', `-p${rootPassword}`, `-P${DB_PORT}`, '-h127.0.0.1', '--default-character-set=utf8mb4', 'nexopos'], {
+        input: dump,
+      });
+    }
+
+    this.status('Première installation : photos et documents…');
+    this.copyDir(path.join(this.seed, 'storage'), this.storage);
+
+    this.writeEnv(dbPassword);
+  }
+
+  /** Configuration of the POS (kept in ProgramData, copied next to the code at every start). */
+  writeEnv(dbPassword) {
+    const shipped = fs.existsSync(path.join(this.seed, 'pos.env')) ? fs.readFileSync(path.join(this.seed, 'pos.env'), 'utf8') : '';
+    const values = {};
+    for (const line of shipped.split(/\r?\n/)) {
+      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+      if (match) values[match[1]] = match[2];
+    }
+    Object.assign(values, {
+      APP_NAME: values.APP_NAME || '"H Dental POS"',
+      APP_ENV: 'production',
+      APP_DEBUG: 'false',
+      APP_URL: `http://localhost:${HTTP_PORT}`,
+      LOG_CHANNEL: 'daily',
+      DB_CONNECTION: 'mysql',
+      DB_HOST: '127.0.0.1',
+      DB_PORT: String(DB_PORT),
+      DB_DATABASE: 'nexopos',
+      DB_USERNAME: 'nexopos',
+      DB_PASSWORD: dbPassword,
+      BROADCAST_DRIVER: 'log',
+      CACHE_DRIVER: 'file',
+      CACHE_STORE: 'file',
+      QUEUE_CONNECTION: 'sync',
+      SESSION_DRIVER: 'file',
+      SESSION_DOMAIN: '',
+      // Any PC of the shop network opening http://<this-pc>:8900 stays signed in.
+      SANCTUM_STATEFUL_DOMAINS: `localhost,localhost:${HTTP_PORT},127.0.0.1,127.0.0.1:${HTTP_PORT},*:${HTTP_PORT}`,
+      TELESCOPE_ENABLED: 'false',
+    });
+    delete values.HDENTAL_ADMIN_PASSWORD;
+    if (!values.APP_KEY) values.APP_KEY = `base64:${crypto.randomBytes(32).toString('base64')}`;
+    fs.writeFileSync(this.envFile, Object.entries(values).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+  }
+
+  // ---------- services ----------
+
+  isListening(port) {
+    return this.waitForPort(port, '127.0.0.1', 300).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  async startDatabase() {
+    if (this.children.has('mariadb')) return;
+    // A database left running by a previous session (crash, forced stop) is reused as is.
+    if (await this.isListening(DB_PORT)) return;
+    this.keep('mariadb', path.join(this.maria, 'mariadbd.exe'), [
+      `--datadir=${this.dbData}`,
+      `--port=${DB_PORT}`,
+      '--bind-address=127.0.0.1',
+      '--character-set-server=utf8mb4',
+      '--collation-server=utf8mb4_unicode_ci',
+      '--max-connections=200',
+      '--innodb-buffer-pool-size=256M',
+      '--console',
+    ]);
+    await this.waitForPort(DB_PORT, '127.0.0.1', 90_000);
+  }
+
+  startPhp() {
+    for (const port of PHP_PORTS) {
+      // php-cgi exits after PHP_FCGI_MAX_REQUESTS requests: keep() starts a fresh one.
+      this.keep(`php-${port}`, this.phpCgi, ['-b', `127.0.0.1:${port}`, '-c', this.phpIni], { env: this.env({ PHP_FCGI_MAX_REQUESTS: '2000' }) });
+    }
+  }
+
+  async startWeb() {
+    this.writeTemplate('nginx.conf', path.join(this.nginxPrefix, 'nginx.conf'));
+    spawnSync(path.join(this.nginxDir, 'nginx.exe'), ['-p', `${this.nginxPrefix}/`, '-s', 'quit'], { windowsHide: true });
+    this.keep('nginx', path.join(this.nginxDir, 'nginx.exe'), ['-p', `${this.nginxPrefix}/`, '-c', 'nginx.conf'], { cwd: this.nginxPrefix });
+    await this.waitForPort(HTTP_PORT, '127.0.0.1', 30_000);
+  }
+
+  async start() {
+    this.stopping = false;
+    this.prepareFolders();
+
+    if (await this.portInUse(HTTP_PORT)) {
+      // Another copy of the POS may already be serving: the window simply connects to it.
+      const page = await this.httpGet(`http://127.0.0.1:${HTTP_PORT}/sign-in`).catch(() => null);
+      if (page && page.status === 200) {
+        this.status('Le POS fonctionne déjà sur ce PC.');
+        this.external = true;
+        return;
+      }
+      throw new Error(`Le port ${HTTP_PORT} est déjà utilisé par un autre programme. Fermez-le puis relancez H Dental POS.`);
+    }
+
+    if (!this.isInstalled()) await this.firstLaunch();
+
+    this.status('Démarrage de la base de données…');
+    await this.startDatabase();
+
+    fs.copyFileSync(this.envFile, path.join(this.pos, '.env'));
+
+    this.status('Mise à jour du POS…');
+    try {
+      await this.artisan(['migrate', '--force']);
+      await this.artisan(['migrate', '--force', '--path=database/migrations/update']);
+    } catch (error) {
+      this.log(`Migrations : ${error.message}`);
+    }
+
+    this.status('Démarrage du serveur…');
+    this.startPhp();
+    await this.startWeb();
+    await this.waitForPage();
+
+    this.startSchedule();
+    this.status('Prêt.');
+  }
+
+  async waitForPage(timeoutMs = 90_000) {
+    const started = Date.now();
+    for (;;) {
+      const page = await this.httpGet(`http://127.0.0.1:${HTTP_PORT}/sign-in`).catch(() => null);
+      // 200 = sign-in page; 302 = NexoPOS setup wizard (installation without shipped data).
+      if (page && (page.status === 200 || page.status === 302)) return page;
+      if (Date.now() - started > timeoutMs) throw new Error('Le POS ne répond pas. Consultez les journaux dans C:\\ProgramData\\H Dental POS\\logs.');
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  }
+
+  /** Online shop and assistant synchronisation, every minute. */
+  startSchedule() {
+    clearInterval(this.scheduleTimer);
+    const tick = async () => {
+      if (this.scheduleRunning || this.stopping) return;
+      this.scheduleRunning = true;
+      try {
+        await this.artisan(['schedule:run'], { timeoutMs: 5 * 60_000 });
+      } catch (error) {
+        this.log(`Synchronisation : ${error.message}`);
+      } finally {
+        this.scheduleRunning = false;
+      }
+    };
+    setTimeout(tick, 5_000);
+    this.scheduleTimer = setInterval(tick, 60_000);
+  }
+
+  async stop() {
+    this.stopping = true;
+    clearInterval(this.scheduleTimer);
+    if (this.external) return;
+    spawnSync(path.join(this.nginxDir, 'nginx.exe'), ['-p', `${this.nginxPrefix}/`, '-s', 'quit'], { windowsHide: true });
+    for (const [name, child] of this.children) {
+      if (name.startsWith('php-') || name === 'nginx') child.kill();
+    }
+    if (this.children.has('mariadb') && fs.existsSync(this.secretsFile)) {
+      spawnSync(path.join(this.maria, 'mariadb-admin.exe'), ['-uroot', `-p${this.secrets().rootPassword}`, `-P${DB_PORT}`, '-h127.0.0.1', 'shutdown'], {
+        windowsHide: true,
+        timeout: 30_000,
+      });
+    }
+    for (const child of this.children.values()) child.kill();
+    this.children.clear();
+  }
+
+  // ---------- tools ----------
+
+  /** Full database backup (SQL) into the user's Documents. */
+  async backup(targetDir) {
+    fs.mkdirSync(targetDir, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
+    const file = path.join(targetDir, `H-Dental-POS-sauvegarde-${stamp}.sql`);
+    const out = await this.run(path.join(this.maria, 'mariadb-dump.exe'), [
+      '-uroot',
+      `-p${this.secrets().rootPassword}`,
+      `-P${DB_PORT}`,
+      '-h127.0.0.1',
+      '--single-transaction',
+      '--routines',
+      '--default-character-set=utf8mb4',
+      'nexopos',
+    ]);
+    fs.writeFileSync(file, out);
+    return file;
+  }
+
+  /** Addresses other PCs of the network use to open the POS. */
+  networkAddresses() {
+    const out = [];
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const item of list || []) {
+        if (item.family === 'IPv4' && !item.internal) out.push(`http://${item.address}:${HTTP_PORT}`);
+      }
+    }
+    return [`http://${os.hostname()}:${HTTP_PORT}`, ...out];
+  }
+
+  /** Automatic check used by the build: the POS starts, shows its sign-in page and holds the shipped data. */
+  async smokeTest() {
+    const result = { ok: false, checks: {} };
+    try {
+      await this.start();
+      const page = await this.httpGet(`http://127.0.0.1:${HTTP_PORT}/sign-in`);
+      result.checks.signIn = page.status === 200 && page.body.includes('sign-in-box');
+      const css = page.body.match(/\/build\/assets\/[^"']+\.css/);
+      result.checks.assets = css ? (await this.httpGet(`http://127.0.0.1:${HTTP_PORT}${css[0]}`)).status === 200 : false;
+      const counts = await this.run(path.join(this.maria, 'mariadb.exe'), [
+        '-uroot',
+        `-p${this.secrets().rootPassword}`,
+        `-P${DB_PORT}`,
+        '-h127.0.0.1',
+        '-N',
+        '-e',
+        'SELECT (SELECT COUNT(*) FROM nexopos.nexopos_products), (SELECT COUNT(*) FROM nexopos.nexopos_users), (SELECT COUNT(*) FROM nexopos.nexopos_options);',
+      ]);
+      const [products, users, options] = counts.trim().split(/\s+/).map(Number);
+      result.checks.data = { products, users, options, ok: products > 0 && users > 0 && options > 0 };
+      const migrations = await this.artisan(['migrate:status', '--path=database/migrations/update']);
+      result.checks.migrations = !/\bPending\b/.test(migrations);
+      const lan = this.networkAddresses()[1];
+      result.checks.network = lan ? (await this.httpGet(`${lan}/sign-in`).catch(() => ({ status: 0 }))).status === 200 : 'no-lan';
+      result.ok = result.checks.signIn && result.checks.assets && result.checks.data.ok && result.checks.migrations;
+    } catch (error) {
+      result.error = error.message;
+    }
+    fs.writeFileSync(path.join(this.data, 'smoke-test.json'), JSON.stringify(result, null, 2));
+    return result;
+  }
+}
+
+module.exports = { Services, HTTP_PORT };

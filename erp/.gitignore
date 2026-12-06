@@ -71,3 +71,8 @@ playwright/.auth/
 # H Dental runtime data (database dumps, PDF font cache)
 /storage/backups/
 /storage/fonts/
+
+# Windows desktop build
+/desktop/bundle/
+/desktop/dist/
+/desktop/node_modules/

@@ -256,8 +256,17 @@ const waReply = await call(`/api/integration/assistant/conversations/${waConv.to
 if (!(waReply.status === 200 && waReply.json.message?.delivery_status === 'sent' && whatsappSent.length === 2)) console.error(JSON.stringify(waReply), whatsappSent.length);
 assert(waReply.status === 200 && waReply.json.message.delivery_status === 'sent' && whatsappSent.length === 2, 'a team reply from the POS is delivered on WhatsApp');
 
+// ---------- Deleting test data from the POS ----------
+const deletedConv = await call(`/api/integration/assistant/conversations/${waConv.token}`, { method: 'DELETE' });
+const afterDelete = await call('/api/integration/assistant/feed');
+assert(deletedConv.status === 200 && !afterDelete.json.conversations.some((c) => c.token === waConv.token), 'the POS can delete a conversation on the shop');
+const stockBefore = (await call('/api/integration/products')).json.find((p) => p.sku === sample.sku).stock;
+const deletedOrder = await call(`/api/integration/orders/${created.number}`, { method: 'DELETE' });
+const stockAfter = (await call('/api/integration/products')).json.find((p) => p.sku === sample.sku).stock;
+assert(deletedOrder.status === 200 && deletedOrder.json.restocked === true && stockAfter === stockBefore + 3, 'deleting a test order removes it and puts its stock back');
+assert((await call(`/api/integration/orders/${created.number}`, { method: 'DELETE' })).status === 404, 'a deleted order is gone');
+
 // ---------- Clean up ----------
-await call(`/api/integration/orders/${created.number}/status`, { method: 'POST', body: { status: 'cancelled', notify: false } });
 await call('/api/integration/assistant/settings', { method: 'POST', body: { settings: { enabled: false, wa_enabled: false }, clear: ['api_key', 'wa_access_token', 'wa_app_secret'] } });
 fake.close();
 console.log(`\nAll ${passed} assistant checks passed.`);

@@ -650,6 +650,32 @@ class WebShopService
     }
 
     /**
+     * Deletes a web order (test orders): on the shop first (its stock comes back there), then in the POS.
+     * An invoiced order stays: the invoice is a legal document.
+     */
+    public function deleteOrder( WebOrder $order ): void
+    {
+        if ( $order->order_id ) {
+            throw new NotAllowedException( __( 'Cette commande est facturée : annulez d\'abord la facture (avoir), elle ne peut pas être supprimée.' ) );
+        }
+
+        if ( $order->isFromWeb() && $this->isConfigured() ) {
+            try {
+                $response = $this->client()->delete( 'orders/' . rawurlencode( $order->number ) );
+
+                if ( $response->status() !== 404 ) {
+                    $response->throw();
+                }
+            } catch ( Throwable $exception ) {
+                throw new NotAllowedException( __( 'La commande n\'a pas pu être supprimée sur la boutique : ' ) . $this->explain( $exception ) );
+            }
+        }
+
+        $this->logger->log( 'deleted', 'webshop', sprintf( __( 'Commande web %s supprimée' ), $order->number ), $order, $order->number );
+        $order->delete();
+    }
+
+    /**
      * Error of a call to the shop, in words the team can act on.
      */
     public function explain( Throwable $exception ): string

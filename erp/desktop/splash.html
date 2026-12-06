@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>H Dental POS</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: linear-gradient(150deg, #0d1442 0%, #1b266e 55%, #0f96c7 100%);
+    color: #fff;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  img { width: 86px; height: 86px; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .35)); }
+  h1 { margin: 0; font-size: 20px; letter-spacing: .12em; font-weight: 800; }
+  h1 span { color: #8fe6ff; }
+  .status { font-size: 13px; opacity: .85; min-height: 18px; text-align: center; padding: 0 24px; }
+  .bar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+  .bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 4px; background: #8fe6ff; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+</style>
+</head>
+<body>
+  <img src="assets/icon.png" alt="" />
+  <h1>H DENTAL <span>POS</span></h1>
+  <div class="bar" aria-hidden="true"></div>
+  <div class="status" id="status">Démarrage…</div>
+  <script>
+    window.setStatus = function (text) { document.getElementById('status').textContent = text; };
+  </script>
+</body>
+</html>

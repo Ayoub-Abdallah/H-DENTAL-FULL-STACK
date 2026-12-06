@@ -107,6 +107,14 @@ class WebOrdersController extends DashboardController
         );
     }
 
+    public function destroy( WebOrder $webOrder )
+    {
+        $number = $webOrder->number;
+        $this->webShop->deleteOrder( $webOrder );
+
+        return $this->success( sprintf( __( 'Commande %s supprimée.' ), $number ) );
+    }
+
     public function invoice( Request $request, WebOrder $webOrder )
     {
         $data = $request->validate( [

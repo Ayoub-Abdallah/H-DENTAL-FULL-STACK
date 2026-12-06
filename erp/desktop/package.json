@@ -1,0 +1,67 @@
+{
+  "name": "hdental-pos",
+  "productName": "H Dental POS",
+  "version": "1.0.0",
+  "description": "H Dental POS — gestion commerciale, point de vente et stock (application Windows)",
+  "author": "H Dental Products",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "36.4.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "dz.hdentalproducts.pos",
+    "productName": "H Dental POS",
+    "copyright": "H Dental Products",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "services.js",
+      "splash.html",
+      "assets/**",
+      "templates/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle",
+        "to": "bundle"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "executableName": "H Dental POS"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "allowElevation": true,
+      "include": "installer.nsh",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "H Dental POS",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "H-Dental-POS-Setup-${version}.exe"
+    }
+  }
+}

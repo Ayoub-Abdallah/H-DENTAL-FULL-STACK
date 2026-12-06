@@ -96,6 +96,9 @@
                         <button v-if="! order.invoice && props.canInvoice" type="button" class="hd-btn sm" :disabled="saving" @click="openInvoice"><i class="las la-file-invoice"></i> Facturer</button>
                         <button type="button" class="hd-btn sm ghost danger" :disabled="saving" @click="cancelOrder"><i class="las la-ban"></i> Annuler la commande</button>
                     </div>
+                    <div v-if="props.canConfigure && ! order.invoice" class="mt-3">
+                        <button type="button" class="hd-btn xs ghost danger" :disabled="saving" @click="deleteOrder"><i class="las la-trash"></i> Supprimer la commande (test, doublon…)</button>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -215,7 +218,7 @@ import HdModal from './components/HdModal.vue';
 import HdSelect from './components/HdSelect.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdSwitch from './components/HdSwitch.vue';
-import { api, url, money, number, date, relativeTime, notifyError, notifySuccess, promptAction, webOrderStatuses, webOrderSources } from './shared';
+import { api, url, money, number, date, relativeTime, notifyError, notifySuccess, promptAction, confirmAction, webOrderStatuses, webOrderSources } from './shared';
 
 const workflow = [
     { value: 'pending', label: 'Reçue', icon: 'la-inbox', action: '' },
@@ -370,6 +373,23 @@ export default {
             const reason = await promptAction( `Annuler la commande ${this.order.number}`, 'Le client est prévenu par e-mail si la boutique l\'a configuré.', { label: 'Motif', placeholder: 'Ex. client injoignable, rupture…', required: true, requiredMessage: 'Indiquez le motif.' }, { confirmLabel: 'Annuler la commande', tone: 'danger' } );
             if ( reason !== null ) {
                 await this.changeStatus( 'cancelled', reason );
+            }
+        },
+        async deleteOrder() {
+            if ( ! await confirmAction( `Supprimer la commande ${this.order.number}`, 'La commande est supprimée du POS et de la boutique en ligne ; son stock est remis en ligne. À réserver aux commandes de test ou aux doublons : une vraie commande se gère avec « Annuler ».', { confirmLabel: 'Supprimer', tone: 'danger' } ) ) {
+                return;
+            }
+            this.saving = true;
+            try {
+                const result = await api( 'delete', url( `/api/hdental/web-orders/${this.order.id}` ) );
+                notifySuccess( result.message );
+                this.drawerOpen = false;
+                this.order = null;
+                ( this.$refs.list as any )?.reload();
+            } catch ( error ) {
+                notifyError( error );
+            } finally {
+                this.saving = false;
             }
         },
         openInvoice() {
