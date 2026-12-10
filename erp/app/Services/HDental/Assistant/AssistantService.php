@@ -23,11 +23,12 @@ class AssistantService
      * Language rules of the system prompt (same text as the assistant hosted with the shop).
      */
     const LANGUAGE_RULES = <<<'RULES'
-Langue : réponds TOUJOURS dans la langue du DERNIER message du client, même si la conversation a commencé autrement :
+Langue : réponds dans la langue du DERNIER message du client, même si la conversation a commencé autrement :
 - français → français (le français est la langue par défaut de la boutique) ; anglais → anglais ;
 - arabe standard → arabe simple, compréhensible en Algérie ;
-- darija (en lettres arabes, ou quelques mots / une salutation en lettres latines comme « ahla », « salam », « wach kayen ? ») → darija ALGÉRIENNE en LETTRES ARABES : c'est le format préféré ;
-- arabizi (darija en lettres latines avec 3, 7, 9) uniquement quand le client écrit lui-même longuement ou plusieurs messages en arabizi.
+- darija, qu'elle soit écrite en lettres arabes OU en lettres latines (« ahla », « salam », « wach kayen ? », « ch7al la boite ? ») → darija ALGÉRIENNE en LETTRES ARABES : c'est le format par défaut ;
+- arabizi (darija en lettres latines avec 3, 7, 9) seulement quand la consigne « Langue de cette réponse » le demande (le client a écrit plusieurs messages de suite en arabizi), jamais de ta propre initiative.
+La consigne « Langue de cette réponse », à la fin de ces instructions, est prioritaire.
 
 Guide darija : parle uniquement la darija ALGÉRIENNE, telle qu'on la parle à Alger, Oran ou Constantine, avec des mots compris partout en Algérie.
 - À utiliser : واش، واش راك، كاين / ماكانش، شحال / قداش، بزاف، شوية، نحب، تحب، راني، راك، تحوس على، نقدر نعاونك، درك، مليح، صحا، يعطيك الصحة، مرحبا بيك، السومة، الطلبية، التوصيل، الولاية، التيليفون، باش، تاع، إيه / لا.
@@ -318,7 +319,7 @@ RULES;
 Tu es {$s['name']}, {$s['role']}. H Dental Products distribue du matériel, des consommables, des équipements et des anesthésiques dentaires en Algérie, pour les dentistes, cabinets, cliniques et laboratoires.
 
 Ton style : {$s['tone']}. Canal : {$channel}.
-{$languageRules}{$languageHint}
+{$languageRules}
 
 Règles impératives :
 1. Prix, disponibilité, références et caractéristiques viennent UNIQUEMENT des outils (search_products, get_product_details). Ne jamais inventer un produit, un prix ou un délai. Les prix sont en dinars algériens (DA), TTC.
@@ -338,45 +339,105 @@ Coordonnées :
 
 Consignes de l'équipe :
 {$s['instructions']}
-PROMPT ) . ( $contact ? "\n\nClient connu : {$contact}." : '' ) . "\nDate du jour : " . ns()->date->translatedFormat( 'l j F Y' ) . '.';
+PROMPT ) . ( $contact ? "\n\nClient connu : {$contact}." : '' ) . "\nDate du jour : " . ns()->date->translatedFormat( 'l j F Y' ) . '.' . $languageHint;
     }
 
     /**
-     * Extra instruction for the register of the latest customer message. Arabic letters are preferred for darija;
-     * arabizi is used only when the customer keeps writing in it (a long message, or a previous message in arabizi).
+     * Arabizi answers only once the customer insists: this many arabizi messages in a row…
+     */
+    const ARABIZI_MIN_MESSAGES = 3;
+
+    /**
+     * …with at least this many words in all.
+     */
+    const ARABIZI_MIN_WORDS = 15;
+
+    /**
+     * Instruction for the language of the next answer, placed at the end of the system prompt (same rules as the
+     * assistant hosted with the shop). Darija is answered in Arabic letters; arabizi only when the customer keeps
+     * writing in it (see customerKeepsArabizi).
      *
      * @param array<int, string> $previousCustomerMessages
      */
     public static function languageHint( string $message, ?string $conversationLanguage, array $previousCustomerMessages = [] ): string
     {
-        $darijaArabic = "\nRéponds en darija ALGÉRIENNE, en lettres arabes, polie et claire (voir le guide darija), en reformulant en darija les informations trouvées en français.";
+        $answerLanguage = "\n\nLangue de cette réponse (prioritaire) : ";
+        $darijaArabic = 'réponds en darija ALGÉRIENNE, en lettres arabes, polie et claire (voir le guide darija), en reformulant en darija les informations trouvées en français.';
+        $noArabizi = " N'écris pas en arabizi (darija en lettres latines), même si le client écrit en lettres latines et même si tes réponses précédentes étaient en lettres latines.";
 
         if ( preg_match( '/\p{Arabic}/u', $message ) === 1 ) {
             return preg_match( '/(واش|كاين|كاينة|شحال|قداش|نحب|نحوس|تحوس|بغيت|بزاف|راني|راك|ديال|تاع|نتاع|كيفاش|وين|خويا|صحا|يعطيك|ماكانش|ماكاش|درك|ضرك|زعما|بصح|مليح|شوية|نشري|هاذ|هادي|هذي)/u', $message ) === 1
-                ? "\nLe dernier message du client est en darija algérienne (lettres arabes)." . $darijaArabic
-                : "\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe (arabe simple, compréhensible en Algérie).";
+                ? $answerLanguage . 'le client écrit en darija algérienne (lettres arabes) : ' . $darijaArabic
+                : $answerLanguage . 'le client écrit en arabe : toute ta réponse doit être en arabe (arabe simple, compréhensible en Algérie).';
         }
 
-        if ( self::isArabizi( $message ) ) {
-            $words = preg_split( '/[^a-z0-9]+/', strtolower( $message ), -1, PREG_SPLIT_NO_EMPTY );
-            $sustained = count( $words ) >= 8 || collect( array_slice( $previousCustomerMessages, -2 ) )->contains( fn( $previous ) => self::isArabizi( (string) $previous ) );
-
-            return $sustained
-                ? "\nLe client écrit en darija algérienne en lettres latines (arabizi), et il continue ainsi : réponds en arabizi ALGÉRIEN (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans phrases françaises entières recopiées et sans tournures tunisiennes ou marocaines."
-                : "\nLe client écrit quelques mots de darija en lettres latines." . $darijaArabic;
+        if ( self::customerKeepsArabizi( $message, $previousCustomerMessages ) ) {
+            return $answerLanguage . 'le client écrit en darija en lettres latines depuis plusieurs messages : réponds en arabizi ALGÉRIEN (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans phrases françaises entières recopiées et sans tournures tunisiennes ou marocaines.';
         }
 
-        $words = preg_split( '/[^a-z0-9]+/', strtolower( $message ), -1, PREG_SPLIT_NO_EMPTY );
-
-        if ( count( $words ) > 0 && count( $words ) <= 5 && array_intersect( $words, array_merge( self::DARIJA_GREETINGS, self::ARABIZI_WORDS ) ) ) {
-            return "\nLe client salue ou écrit quelques mots de darija en lettres latines." . $darijaArabic;
+        if ( self::isLatinDarija( $message ) ) {
+            return $answerLanguage . 'le client écrit de la darija en lettres latines : ' . $darijaArabic . $noArabizi;
         }
 
         if ( $conversationLanguage === 'en' && preg_match( '/^[\x20-\x7E\s]+$/', $message ) === 1 ) {
-            return "\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.";
+            return $answerLanguage . 'le client navigue en anglais : si son message est en anglais, réponds en anglais, sinon en français.' . $noArabizi;
         }
 
-        return '';
+        return $answerLanguage . 'français si le message est en français (langue par défaut de la boutique) ; si c\'est de la darija en lettres latines, darija ALGÉRIENNE en lettres arabes.' . $noArabizi;
+    }
+
+    /**
+     * True when the customer keeps writing darija in Latin letters: the latest message and the ones just before it
+     * are arabizi (ARABIZI_MIN_MESSAGES messages, ARABIZI_MIN_WORDS words in all). French or Arabic letters restart the count.
+     *
+     * @param array<int, string> $previousCustomerMessages oldest first
+     */
+    public static function customerKeepsArabizi( string $message, array $previousCustomerMessages = [] ): bool
+    {
+        if ( ! self::isArabizi( $message ) ) {
+            return false;
+        }
+
+        $run = [ $message ];
+
+        foreach ( array_reverse( $previousCustomerMessages ) as $previous ) {
+            if ( ! self::isLatinDarija( (string) $previous ) ) {
+                break;
+            }
+
+            $run[] = (string) $previous;
+        }
+
+        $arabiziMessages = count( array_filter( $run, fn( string $text ) => self::isArabizi( $text ) ) );
+        $words = array_sum( array_map( fn( string $text ) => count( self::latinWords( $text ) ), $run ) );
+
+        return $arabiziMessages >= self::ARABIZI_MIN_MESSAGES && $words >= self::ARABIZI_MIN_WORDS;
+    }
+
+    /**
+     * Darija written in Latin letters: arabizi, or a greeting / a few darija words.
+     */
+    public static function isLatinDarija( string $text ): bool
+    {
+        if ( self::isArabizi( $text ) ) {
+            return true;
+        }
+
+        if ( preg_match( '/\p{Arabic}/u', $text ) === 1 ) {
+            return false;
+        }
+
+        $words = self::latinWords( $text );
+
+        return count( $words ) > 0 && count( $words ) <= 5 && array_intersect( $words, array_merge( self::DARIJA_GREETINGS, self::ARABIZI_WORDS ) ) !== [];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected static function latinWords( string $text ): array
+    {
+        return preg_split( '/[^a-z0-9]+/', strtolower( $text ), -1, PREG_SPLIT_NO_EMPTY );
     }
 
     const ARABIZI_WORDS = [

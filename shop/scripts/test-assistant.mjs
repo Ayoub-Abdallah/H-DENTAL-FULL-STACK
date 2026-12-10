@@ -136,22 +136,35 @@ assert(first.json.reply.products.length > 0 && first.json.reply.products[0].url.
 const system = geminiRequests[0].systemInstruction.parts[0].text;
 assert(system.includes('Tu es Lina') && system.includes('Oran') && system.includes('update_order_request'), 'the system prompt uses the POS persona, company and order rules');
 
-// Darija (Arabic letters), arabizi (Latin letters) and standard Arabic: the answer follows the customer's register
-const lang = (await chat('/session', { method: 'POST', body: { page_url: `${base}/`, language: 'fr' } })).json.token;
+// Language of the answer: darija is answered in Arabic letters (Latin letters included), arabizi only when the
+// customer keeps writing in it (3 messages in a row, 15 words in all); French and Arabic letters restart the count.
+const newChat = async () => (await chat('/session', { method: 'POST', body: { page_url: `${base}/`, language: 'fr' } })).json.token;
+let lang = await newChat();
 const promptFor = async (message) => {
   script.push([{ text: 'ok' }]);
   await chat('/message', { method: 'POST', body: { token: lang, message, language: 'fr' } });
   return geminiRequests[geminiRequests.length - 1].systemInstruction.parts[0].text;
 };
+const answerLanguage = (prompt) => prompt.slice(prompt.lastIndexOf('Langue de cette réponse'));
+const inArabicLetters = (prompt) => answerLanguage(prompt).includes('darija ALGÉRIENNE, en lettres arabes') && !answerLanguage(prompt).includes('réponds en arabizi');
+const inArabizi = (prompt) => answerLanguage(prompt).includes('réponds en arabizi ALGÉRIEN');
 const greeting = await promptFor('ahla');
-assert(greeting.includes('darija ALGÉRIENNE, en lettres arabes'), 'a greeting in Latin letters ("ahla") gets Algerian darija in Arabic letters');
+assert(inArabicLetters(greeting), 'a greeting in Latin letters ("ahla") gets Algerian darija in Arabic letters');
+assert(greeting.lastIndexOf('Langue de cette réponse') > greeting.indexOf('Date du jour'), 'the language of the answer is the last instruction of the prompt');
 assert(greeting.includes('Jamais de tunisien') && greeting.includes('تلوّج'), 'the prompt forbids Tunisian, Moroccan and Egyptian words');
-assert((await promptFor('salam khoya, kayen les gants nitrile ? ch7al la boite ?')).includes('arabizi ALGÉRIEN'), 'a customer writing at length in arabizi gets arabizi');
-assert((await promptFor('واش كاين القفازات؟ شحال العلبة؟')).includes('darija algérienne (lettres arabes)'), 'darija in Arabic letters gets an answer in darija');
+assert(inArabicLetters(await promptFor('salam khoya, nhws 3la gants nitrile ta3 cabinet, 3andkom ?')), 'a long first message in arabizi is still answered in Arabic letters');
+assert(inArabicLetters(await promptFor('ch7al la boite ?')), 'a second arabizi message is still answered in Arabic letters');
+assert(inArabizi(await promptFor('mlih, w kayen masques ta3 chirurgie ? n7eb 3 boites')), 'a customer who keeps writing in arabizi (3 messages, 15+ words) gets arabizi');
+assert(answerLanguage(await promptFor('واش كاين القفازات؟ شحال العلبة؟')).includes('darija algérienne (lettres arabes)'), 'darija in Arabic letters gets an answer in darija');
+assert(inArabicLetters(await promptFor('ch7al la boite ?')), 'after a message in Arabic letters, arabizi starts again from zero');
 const msa = await promptFor('هل لديكم قفازات طبية؟');
-assert(msa.includes('toute ta réponse doit être en arabe') && !msa.includes('darija algérienne (lettres arabes) :'), 'standard Arabic gets an answer in Arabic');
-const french = await promptFor('Bonjour, avez-vous des gants ?');
-assert(!french.includes('arabizi ALGÉRIEN') && !french.includes('Le client écrit') && !french.includes('Le client salue'), 'French stays French');
+assert(answerLanguage(msa).includes('toute ta réponse doit être en arabe') && !answerLanguage(msa).includes('darija'), 'standard Arabic gets an answer in Arabic');
+const french = answerLanguage(await promptFor('Bonjour, avez-vous des gants ?'));
+assert(french.includes('français si le message est en français') && french.includes("N'écris pas en arabizi") && !french.includes('réponds en arabizi'), 'French stays French, never arabizi');
+lang = await newChat();
+await promptFor('ch7al ?');
+await promptFor('w ta3 ?');
+assert(inArabicLetters(await promptFor('3andkom ?')), 'three very short arabizi messages are still answered in Arabic letters');
 
 // Order taken by the assistant = a real shop order
 script.push(

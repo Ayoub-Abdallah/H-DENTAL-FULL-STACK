@@ -499,23 +499,38 @@ final class HDentalWebShopAssistantTest extends TestCase
         $system = Http::recorded()->first()[ 0 ][ 'systemInstruction' ][ 'parts' ][ 0 ][ 'text' ];
         $this->assertStringContainsString( 'langue du DERNIER message', $system );
         $this->assertStringContainsString( 'toute ta réponse doit être en arabe', $system );
+        $this->assertGreaterThan( strpos( $system, 'Date du jour' ), strrpos( $system, 'Langue de cette réponse' ), 'The language of the answer is the last instruction of the prompt.' );
 
         $french = app( AssistantService::class )->systemPrompt( ChatConversation::where( 'token', $token )->first(), 'Bonjour, vous avez du composite ?' );
         $this->assertStringNotContainsString( 'toute ta réponse doit être en arabe', $french );
     }
 
-    public function test_darija_prefers_arabic_letters_and_arabizi_only_when_sustained(): void
+    public function test_darija_is_answered_in_arabic_letters_and_arabizi_only_when_the_customer_insists(): void
     {
         $arabicLetters = 'darija ALGÉRIENNE, en lettres arabes';
+        $arabizi = 'réponds en arabizi ALGÉRIEN';
+        $first = 'salam khoya, nhws 3la gants nitrile ta3 cabinet, 3andkom ?';
+        $second = 'ch7al la boite ?';
+        $third = 'mlih, w kayen masques ta3 chirurgie ? n7eb 3 boites';
+
         $this->assertStringContainsString( $arabicLetters, AssistantService::languageHint( 'ahla', 'fr' ), 'A greeting in Latin letters gets darija in Arabic letters.' );
         $this->assertStringContainsString( $arabicLetters, AssistantService::languageHint( 'wach kayen les gants ?', 'fr' ) );
-        $this->assertStringContainsString( 'arabizi ALGÉRIEN', AssistantService::languageHint( 'salam khoya, kayen les gants nitrile ? ch7al la boite ?', 'fr' ), 'A long arabizi message gets arabizi.' );
-        $this->assertStringContainsString( 'arabizi ALGÉRIEN', AssistantService::languageHint( 'ch7al la boite ?', 'fr', [ 'wach kayen gants ? 3andkom ?' ] ), 'A customer who keeps writing in arabizi gets arabizi.' );
+        $this->assertStringNotContainsString( $arabizi, AssistantService::languageHint( $first, 'fr' ), 'A long first arabizi message is answered in Arabic letters.' );
+        $this->assertStringContainsString( "N'écris pas en arabizi", AssistantService::languageHint( $first, 'fr' ) );
+        $this->assertStringNotContainsString( $arabizi, AssistantService::languageHint( $second, 'fr', [ $first ] ), 'Two arabizi messages are not enough.' );
+        $this->assertStringContainsString( $arabizi, AssistantService::languageHint( $third, 'fr', [ 'ahla', $first, $second ] ), 'A customer who keeps writing in arabizi (3 messages, 15+ words) gets arabizi.' );
+        $this->assertStringNotContainsString( $arabizi, AssistantService::languageHint( $third, 'fr', [ $first, 'واش كاين القفازات؟', $second ] ), 'Arabic letters restart the count.' );
+        $this->assertStringNotContainsString( $arabizi, AssistantService::languageHint( $third, 'fr', [ $first, 'Bonjour, avez-vous des gants ?', $second ] ), 'French restarts the count.' );
+        $this->assertStringNotContainsString( $arabizi, AssistantService::languageHint( '3andkom ?', 'fr', [ 'ch7al ?', 'w ta3 ?' ] ), 'Three very short arabizi messages are not enough.' );
         $this->assertStringContainsString( $arabicLetters, AssistantService::languageHint( 'واش كاين القفازات؟ شحال العلبة؟', 'fr' ) );
         $this->assertStringContainsString( 'toute ta réponse doit être en arabe', AssistantService::languageHint( 'هل لديكم قفازات طبية؟', 'fr' ) );
-        $this->assertSame( '', AssistantService::languageHint( 'Bonjour, avez-vous des gants en taille M ? 3 boîtes', 'fr' ), 'French stays French.' );
+
+        $french = AssistantService::languageHint( 'Bonjour, avez-vous des gants en taille M ? 3 boîtes', 'fr' );
+        $this->assertStringContainsString( 'français si le message est en français', $french, 'French stays French.' );
+        $this->assertStringContainsString( "N'écris pas en arabizi", $french );
 
         $rules = AssistantService::LANGUAGE_RULES;
+        $this->assertStringContainsString( 'jamais de ta propre initiative', $rules );
         $this->assertStringContainsString( 'ALGÉRIENNE', $rules );
         $this->assertStringContainsString( 'Jamais de tunisien', $rules );
         $this->assertStringContainsString( 'تلوّج', $rules, 'Tunisian words are explicitly forbidden.' );

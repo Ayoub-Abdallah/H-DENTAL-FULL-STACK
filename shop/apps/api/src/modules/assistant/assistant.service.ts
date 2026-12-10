@@ -47,40 +47,63 @@ function isShortDarija(text: string): boolean {
   return words.length > 0 && words.length <= 5 && words.some((w) => DARIJA_GREETINGS.has(w) || ARABIZI_WORDS.has(w));
 }
 
-const DARIJA_ARABIC_HINT =
-  "\nRéponds en darija ALGÉRIENNE, en lettres arabes, polie et claire (voir le guide darija), en reformulant en darija les informations trouvées en français.";
+/** Darija written in Latin letters: arabizi, or a greeting / a few darija words. */
+function isLatinDarija(text: string): boolean {
+  return isArabizi(text) || isShortDarija(text);
+}
+
+/** Arabizi answers only once the customer insists: this many arabizi messages in a row… */
+export const ARABIZI_MIN_MESSAGES = 3;
+/** …with at least this many words in all. */
+export const ARABIZI_MIN_WORDS = 15;
 
 /**
- * Extra instruction for the register of the latest customer message. Arabic letters are preferred for darija;
- * arabizi is used only when the customer keeps writing in it (a long message, or a previous message in arabizi).
+ * True when the customer keeps writing darija in Latin letters: the latest message and the ones just before it
+ * are arabizi (ARABIZI_MIN_MESSAGES messages, ARABIZI_MIN_WORDS words in all). French or Arabic letters restart the count.
+ */
+export function customerKeepsArabizi(message: string, previousCustomerMessages: string[] = []): boolean {
+  if (!isArabizi(message)) return false;
+  const run = [message];
+  for (let i = previousCustomerMessages.length - 1; i >= 0 && isLatinDarija(previousCustomerMessages[i]); i--) run.push(previousCustomerMessages[i]);
+  const words = run.reduce((total, m) => total + latinWords(m).length, 0);
+  return run.filter(isArabizi).length >= ARABIZI_MIN_MESSAGES && words >= ARABIZI_MIN_WORDS;
+}
+
+const ANSWER_LANGUAGE = '\n\nLangue de cette réponse (prioritaire) : ';
+const DARIJA_ARABIC_HINT =
+  "réponds en darija ALGÉRIENNE, en lettres arabes, polie et claire (voir le guide darija), en reformulant en darija les informations trouvées en français.";
+const NO_ARABIZI =
+  " N'écris pas en arabizi (darija en lettres latines), même si le client écrit en lettres latines et même si tes réponses précédentes étaient en lettres latines.";
+
+/**
+ * Instruction for the language of the next answer, placed at the end of the system prompt. Darija is answered in
+ * Arabic letters; arabizi only when the customer keeps writing in it (see customerKeepsArabizi).
  */
 export function languageHintFor(message: string, conversationLanguage: string | null, previousCustomerMessages: string[] = []): string {
   if (/\p{Script=Arabic}/u.test(message)) {
     return DARIJA_ARABIC.test(message)
-      ? `\nLe dernier message du client est en darija algérienne (lettres arabes).${DARIJA_ARABIC_HINT}`
-      : '\nLe dernier message du client est en arabe : toute ta réponse doit être en arabe (arabe simple, compréhensible en Algérie).';
+      ? `${ANSWER_LANGUAGE}le client écrit en darija algérienne (lettres arabes) : ${DARIJA_ARABIC_HINT}`
+      : `${ANSWER_LANGUAGE}le client écrit en arabe : toute ta réponse doit être en arabe (arabe simple, compréhensible en Algérie).`;
   }
-  if (isArabizi(message)) {
-    const sustained = latinWords(message).length >= 8 || previousCustomerMessages.slice(-2).some((m) => isArabizi(m));
-    return sustained
-      ? "\nLe client écrit en darija algérienne en lettres latines (arabizi), et il continue ainsi : réponds en arabizi ALGÉRIEN (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans phrases françaises entières recopiées et sans tournures tunisiennes ou marocaines."
-      : `\nLe client écrit quelques mots de darija en lettres latines.${DARIJA_ARABIC_HINT}`;
+  if (customerKeepsArabizi(message, previousCustomerMessages)) {
+    return `${ANSWER_LANGUAGE}le client écrit en darija en lettres latines depuis plusieurs messages : réponds en arabizi ALGÉRIEN (lettres latines, chiffres 3/7/9 comme lui), poli et clair, sans phrases françaises entières recopiées et sans tournures tunisiennes ou marocaines.`;
   }
-  if (isShortDarija(message)) {
-    return `\nLe client salue ou écrit quelques mots de darija en lettres latines.${DARIJA_ARABIC_HINT}`;
+  if (isLatinDarija(message)) {
+    return `${ANSWER_LANGUAGE}le client écrit de la darija en lettres latines : ${DARIJA_ARABIC_HINT}${NO_ARABIZI}`;
   }
   if (conversationLanguage === 'en' && /^[\x20-\x7E\s]+$/.test(message)) {
-    return '\nLe client navigue en anglais : si son message est en anglais, réponds en anglais.';
+    return `${ANSWER_LANGUAGE}le client navigue en anglais : si son message est en anglais, réponds en anglais, sinon en français.${NO_ARABIZI}`;
   }
-  return '';
+  return `${ANSWER_LANGUAGE}français si le message est en français (langue par défaut de la boutique) ; si c'est de la darija en lettres latines, darija ALGÉRIENNE en lettres arabes.${NO_ARABIZI}`;
 }
 
 /** Language rules of the system prompt (also used by the POS fallback engine, keep both in sync). */
-export const LANGUAGE_RULES = `Langue : réponds TOUJOURS dans la langue du DERNIER message du client, même si la conversation a commencé autrement :
+export const LANGUAGE_RULES = `Langue : réponds dans la langue du DERNIER message du client, même si la conversation a commencé autrement :
 - français → français (le français est la langue par défaut de la boutique) ; anglais → anglais ;
 - arabe standard → arabe simple, compréhensible en Algérie ;
-- darija (en lettres arabes, ou quelques mots / une salutation en lettres latines comme « ahla », « salam », « wach kayen ? ») → darija ALGÉRIENNE en LETTRES ARABES : c'est le format préféré ;
-- arabizi (darija en lettres latines avec 3, 7, 9) uniquement quand le client écrit lui-même longuement ou plusieurs messages en arabizi.
+- darija, qu'elle soit écrite en lettres arabes OU en lettres latines (« ahla », « salam », « wach kayen ? », « ch7al la boite ? ») → darija ALGÉRIENNE en LETTRES ARABES : c'est le format par défaut ;
+- arabizi (darija en lettres latines avec 3, 7, 9) seulement quand la consigne « Langue de cette réponse » le demande (le client a écrit plusieurs messages de suite en arabizi), jamais de ta propre initiative.
+La consigne « Langue de cette réponse », à la fin de ces instructions, est prioritaire.
 
 Guide darija : parle uniquement la darija ALGÉRIENNE, telle qu'on la parle à Alger, Oran ou Constantine, avec des mots compris partout en Algérie.
 - À utiliser : واش، واش راك، كاين / ماكانش، شحال / قداش، بزاف، شوية، نحب، تحب، راني، راك، تحوس على، نقدر نعاونك، درك، مليح، صحا، يعطيك الصحة، مرحبا بيك، السومة، الطلبية، التوصيل، الولاية، التيليفون، باش، تاع، إيه / لا.
@@ -312,7 +335,7 @@ export class AssistantService {
     return `Tu es ${s.name}, ${s.role}. H Dental Products distribue du matériel, des consommables, des équipements et des anesthésiques dentaires en Algérie, pour les dentistes, cabinets, cliniques et laboratoires.
 
 Ton style : ${s.tone}. Canal : ${channel}.
-${LANGUAGE_RULES}${languageHint}
+${LANGUAGE_RULES}
 
 Règles impératives :
 1. Prix, disponibilité, références et caractéristiques viennent UNIQUEMENT des outils (search_products, get_product_details). Ne jamais inventer un produit, un prix ou un délai. Les prix sont en dinars algériens (DA), TTC.
@@ -332,7 +355,7 @@ ${coordinates}
 
 Consignes de l'équipe :
 ${s.instructions}${contact ? `\n\nClient connu : ${contact}.` : ''}
-Date du jour : ${today}.`;
+Date du jour : ${today}.${languageHint}`;
   }
 
   /** Answer without the language model (no API key, or API failure): catalogue and knowledge base search. */
