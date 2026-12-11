@@ -50,6 +50,7 @@ Route::prefix( 'hdental' )->group( function () {
         Route::put( 'sales/{order}/note', [ SalesController::class, 'note' ] )->whereNumber( 'order' );
         Route::post( 'sales/{order}/returns', [ SalesController::class, 'storeReturn' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.return.sales' ) );
         Route::post( 'sales/{order}/void', [ SalesController::class, 'void' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.void.sales' ) );
+        Route::get( 'sales/{order}/cancel-preview', [ SalesController::class, 'cancelPreview' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.void.sales' ) );
     } );
     Route::post( 'pos/customers', [ PosController::class, 'quickCustomer' ] )->middleware( NsRestrictMiddleware::arguments( 'nexopos.create.customers' ) );
 
@@ -124,6 +125,9 @@ Route::prefix( 'hdental' )->group( function () {
     Route::post( 'invoices/{order}/register', [ InvoicesController::class, 'register' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
     Route::put( 'invoices/{order}', [ InvoicesController::class, 'revise' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.invoices' ) );
     Route::post( 'invoices/{order}/revision-preview', [ InvoicesController::class, 'revisionPreview' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.invoices' ) );
+    Route::post( 'invoices/{order}/returns', [ InvoicesController::class, 'storeReturn' ] )->whereNumber( 'order' )->middleware( [ NsRestrictMiddleware::arguments( 'hdental.read.invoices' ), NsRestrictMiddleware::arguments( 'hdental.return.sales' ) ] );
+    Route::get( 'invoices/{order}/cancel-preview', [ InvoicesController::class, 'cancelPreview' ] )->whereNumber( 'order' )->middleware( [ NsRestrictMiddleware::arguments( 'hdental.read.invoices' ), NsRestrictMiddleware::arguments( 'hdental.void.sales' ) ] );
+    Route::post( 'invoices/{order}/cancel', [ InvoicesController::class, 'cancel' ] )->whereNumber( 'order' )->middleware( [ NsRestrictMiddleware::arguments( 'hdental.read.invoices' ), NsRestrictMiddleware::arguments( 'hdental.void.sales' ) ] );
     Route::post( 'invoices/{order}/payments', [ InvoicesController::class, 'addPayment' ] )->middleware( NsRestrictMiddleware::arguments( 'nexopos.make-payment.orders' ) );
     Route::get( 'payments', [ InvoicesController::class, 'payments' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.read.invoices' ) );
 

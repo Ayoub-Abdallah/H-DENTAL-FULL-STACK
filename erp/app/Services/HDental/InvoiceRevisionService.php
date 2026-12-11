@@ -4,7 +4,6 @@ namespace App\Services\HDental;
 
 use App\Accounting\AccountingEventCatalog;
 use App\Exceptions\NotAllowedException;
-use App\Models\AccountingJournal;
 use App\Models\CustomerAccountHistory;
 use App\Models\HDental\DeliveryNote;
 use App\Models\HDental\DeliveryNoteItem;
@@ -19,10 +18,8 @@ use App\Models\PaymentType;
 use App\Models\Product;
 use App\Models\ProductHistory;
 use App\Models\ProductUnitQuantity;
-use App\Models\Transaction;
 use App\Models\TransactionAccount;
 use App\Models\TransactionActionRule;
-use App\Models\TransactionHistory;
 use App\Services\CustomerService;
 use App\Services\ProductService;
 use Carbon\Carbon;
@@ -795,37 +792,22 @@ class InvoiceRevisionService
      */
     protected function postRevisionJournal( DocumentRevision $revision, Order $order, array $before, array $after ): void
     {
-        $saleEntryPosted = AccountingJournal::where( 'source_type', Order::class )
-            ->where( 'source_id', (string) $order->id )
-            ->where( 'event', AccountingEventCatalog::ORDER_FINALIZED )
-            ->where( 'status', AccountingJournal::STATUS_POSTED )
-            ->exists();
-
+        $accounting = app( HDentalAccounting::class );
         $rule = TransactionActionRule::where( 'on', AccountingEventCatalog::ORDER_FINALIZED )->where( 'active', true )->with( 'lines.account' )->first();
 
-        if ( ! $saleEntryPosted || ! $rule instanceof TransactionActionRule ) {
+        if ( ! $accounting->saleIsPosted( $order ) || ! $rule instanceof TransactionActionRule ) {
             return;
         }
 
         $entries = [];
 
         foreach ( $rule->lines as $line ) {
-            $difference = round( ( $after[ $line->amount_source ] ?? 0 ) - ( $before[ $line->amount_source ] ?? 0 ), 5 );
-
-            if ( abs( $difference ) < 0.00001 || ! $line->account instanceof TransactionAccount ) {
-                continue;
+            if ( $line->account instanceof TransactionAccount ) {
+                $entries[] = [ $line->account, $line->effect, round( ( $after[ $line->amount_source ] ?? 0 ) - ( $before[ $line->amount_source ] ?? 0 ), 5 ) ];
             }
-
-            $operation = $this->accounting->operation( $line->account->category_identifier, $line->effect );
-
-            if ( $difference < 0 ) {
-                $operation = $operation === TransactionHistory::OPERATION_DEBIT ? TransactionHistory::OPERATION_CREDIT : TransactionHistory::OPERATION_DEBIT;
-            }
-
-            $entries[] = [ $line->account, $operation, abs( $difference ) ];
         }
 
-        $this->postEntries( $revision, self::EVENT_REVISION, sprintf( __( 'Modification facture %s (révision %d)' ), Invoice::where( 'order_id', $order->id )->value( 'number' ), $revision->revision ), $order, $entries, $rule->id );
+        $accounting->post( DocumentRevision::class, $revision->id, self::EVENT_REVISION, sprintf( __( 'Modification facture %s (révision %d)' ), Invoice::where( 'order_id', $order->id )->value( 'number' ), $revision->revision ), $order, $entries, $rule->id );
     }
 
     /**
@@ -833,82 +815,20 @@ class InvoiceRevisionService
      */
     protected function postGiveBackJournal( DocumentRevision $revision, Order $order, float $amount, string $method ): void
     {
+        $accounting = app( HDentalAccounting::class );
         $receivables = TransactionAccount::where( 'system_identifier', 'accounts_receivable' )->first();
-        $payment = $this->paymentAccount( $method );
+        $payment = $accounting->paymentAccount( $method );
 
         if ( ! $receivables instanceof TransactionAccount || $payment === null ) {
             return;
         }
 
         [ $account, $incomingEffect ] = $payment;
-        $outgoingEffect = $incomingEffect === 'increase' ? 'decrease' : 'increase';
 
-        $this->postEntries( $revision, self::EVENT_GIVE_BACK, sprintf( __( 'Trop-perçu facture %s' ), Invoice::where( 'order_id', $order->id )->value( 'number' ) ), $order, [
-            [ $receivables, $this->accounting->operation( $receivables->category_identifier, 'increase' ), $amount ],
-            [ $account, $this->accounting->operation( $account->category_identifier, $outgoingEffect ), $amount ],
+        $accounting->post( DocumentRevision::class, $revision->id, self::EVENT_GIVE_BACK, sprintf( __( 'Trop-perçu facture %s' ), Invoice::where( 'order_id', $order->id )->value( 'number' ) ), $order, [
+            [ $receivables, 'increase', $amount ],
+            [ $account, $incomingEffect, -$amount ],
         ] );
-    }
-
-    /**
-     * @return array{0: TransactionAccount, 1: string}|null account and effect of money coming in with that payment type
-     */
-    protected function paymentAccount( string $identifier ): ?array
-    {
-        $paymentType = PaymentType::where( 'identifier', $identifier )->first();
-
-        if ( $paymentType?->accounting_account_id ) {
-            $account = TransactionAccount::find( $paymentType->accounting_account_id );
-
-            return $account ? [ $account, $paymentType->accounting_incoming_effect ?? 'increase' ] : null;
-        }
-
-        [ $systemIdentifier, $effect ] = match ( $identifier ) {
-            OrderPayment::PAYMENT_CASH => [ 'cash', 'increase' ],
-            OrderPayment::PAYMENT_BANK => [ 'bank', 'increase' ],
-            OrderPayment::PAYMENT_ACCOUNT => [ 'customer_deposits', 'decrease' ],
-            default => [ 'payment_clearing', 'increase' ],
-        };
-
-        $account = TransactionAccount::where( 'system_identifier', $systemIdentifier )->first();
-
-        return $account ? [ $account, $effect ] : null;
-    }
-
-    /**
-     * @param array<int, array{0: TransactionAccount, 1: string, 2: float}> $entries
-     */
-    protected function postEntries( DocumentRevision $revision, string $event, string $name, Order $order, array $entries, ?int $ruleId = null ): void
-    {
-        if ( count( $entries ) < 2 ) {
-            return;
-        }
-
-        $journal = AccountingJournal::create( [
-            'source_type' => DocumentRevision::class,
-            'source_id' => (string) $revision->id,
-            'event' => $event,
-            'rule_id' => $ruleId,
-            'name' => $name,
-            'status' => AccountingJournal::STATUS_POSTED,
-            'author_id' => Auth::id() ?: $order->author_id,
-            'posted_at' => ns()->date->toDateTimeString(),
-        ] );
-
-        foreach ( $entries as [ $account, $operation, $value ] ) {
-            TransactionHistory::create( [
-                'journal_id' => $journal->id,
-                'rule_id' => $ruleId,
-                'operation' => $operation,
-                'transaction_account_id' => $account->id,
-                'order_id' => $order->id,
-                'name' => $name,
-                'type' => Transaction::TYPE_INDIRECT,
-                'status' => TransactionHistory::STATUS_ACTIVE,
-                'value' => round( $value, 5 ),
-                'trigger_date' => $journal->posted_at,
-                'author_id' => $journal->author_id,
-            ] );
-        }
     }
 
     protected function money( float $value ): string

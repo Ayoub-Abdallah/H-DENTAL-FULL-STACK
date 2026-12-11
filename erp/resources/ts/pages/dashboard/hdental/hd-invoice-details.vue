@@ -7,12 +7,19 @@
                 <template #actions>
                     <button v-if="invoice.is_invoice" type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/facture/' + invoice.id )"><i class="las la-file-pdf text-[#dc2626]"></i> Facture PDF</button>
                     <a v-if="invoice.is_invoice && invoice.editable && invoice.can_edit" :href="links.edit" class="hd-btn"><i class="las la-pen"></i> Modifier</a>
+                    <button v-if="invoice.can_return" type="button" class="hd-btn" @click="returnOpen = true"><i class="las la-undo-alt"></i> Retour</button>
+                    <button v-if="invoice.can_cancel" type="button" class="hd-btn ghost danger" @click="cancelOpen = true"><i class="las la-ban"></i> Annuler {{ invoice.is_invoice ? 'la facture' : 'la vente' }}</button>
                     <button type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/ticket/' + invoice.id )"><i class="las la-receipt"></i> Ticket</button>
                     <button v-if="! invoice.is_invoice && invoice.status !== 'void'" type="button" class="hd-btn soft" @click="register"><i class="las la-file-invoice"></i> Générer une facture</button>
                     <a v-if="invoice.status !== 'void'" :href="links.delivery" class="hd-btn"><i class="las la-truck"></i> Bon de livraison</a>
                     <button v-if="invoice.due > 0 && invoice.status !== 'void'" type="button" class="hd-btn primary" @click="paymentOpen = true"><i class="las la-plus"></i> Enregistrer un paiement</button>
                 </template>
             </hd-page-header>
+
+            <div v-if="invoice.status === 'void'" class="hd-card p-4 mb-5 flex items-start gap-3 border-[#fde2e2] bg-[#fff8f8]">
+                <i class="las la-ban text-2xl text-[#dc2626]"></i>
+                <div class="text-[14px]"><div class="font-semibold text-[#991b1b]">{{ invoice.is_invoice ? 'Facture annulée' : 'Vente annulée' }}</div><div class="text-[#7f1d1d]">{{ invoice.voidance_reason || 'Aucun motif indiqué.' }} Les produits sont revenus en stock ; les sommes rendues ou mises en avoir apparaissent ci-dessous.</div></div>
+            </div>
 
             <div class="hd-stat-grid mb-5">
                 <hd-stat-tile label="Montant total" :value="money( invoice.total )" icon="la-file-invoice" tone="blue"></hd-stat-tile>
@@ -131,6 +138,8 @@
             </div>
 
             <hd-payment-modal v-model="paymentOpen" :order-id="invoice.id" :due="invoice.due" :payment-types="paymentTypes" @saved="load"></hd-payment-modal>
+            <hd-return-modal v-model="returnOpen" :title="'Retour sur ' + ( invoice.number || invoice.code )" :lines="invoice.items" :total="invoice.total" :paid="invoice.paid" :has-customer="!! invoice.customer.id && ! invoice.customer.walk_in" :submit-url="url( `/api/hdental/invoices/${invoice.id}/returns` )" :payment-types="paymentTypes" @saved="load"></hd-return-modal>
+            <hd-cancel-sale-modal v-model="cancelOpen" :title="'Annuler ' + ( invoice.is_invoice ? 'la facture ' + invoice.number : 'la vente ' + invoice.code )" :preview-url="url( `/api/hdental/invoices/${invoice.id}/cancel-preview` )" :cancel-url="url( `/api/hdental/invoices/${invoice.id}/cancel` )" :payment-types="paymentTypes" @saved="load"></hd-cancel-sale-modal>
         </template>
     </div>
 </template>
@@ -141,17 +150,21 @@ import HdBadge from './components/HdBadge.vue';
 import HdStatTile from './components/HdStatTile.vue';
 import HdCustomerCard from './components/HdCustomerCard.vue';
 import HdPaymentModal from './components/HdPaymentModal.vue';
+import HdReturnModal from './components/HdReturnModal.vue';
+import HdCancelSaleModal from './components/HdCancelSaleModal.vue';
 import { api, url, money, number, date, openPdf, notifyError, notifySuccess, confirmAction } from './shared';
 
 export default {
     name: 'hd-invoice-details',
-    components: { HdPageHeader, HdSpinner, HdBadge, HdStatTile, HdCustomerCard, HdPaymentModal },
+    components: { HdPageHeader, HdSpinner, HdBadge, HdStatTile, HdCustomerCard, HdPaymentModal, HdReturnModal, HdCancelSaleModal },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         const id = this.props.id;
         return {
             invoice: null as any,
             paymentOpen: false,
+            returnOpen: false,
+            cancelOpen: false,
             paymentTypes: [] as any[],
             links: {
                 list: url( '/dashboard/factures' ),
@@ -168,12 +181,18 @@ export default {
         },
     },
     async mounted() {
-        this.load();
+        await this.load();
+        /**
+         * Coming from a delivery note: "Retour de marchandise" opens the return straight away.
+         */
+        if ( new URLSearchParams( window.location.search ).get( 'action' ) === 'retour' && this.invoice?.can_return ) {
+            this.returnOpen = true;
+        }
         const options = await api( 'get', url( '/api/hdental/catalog/options' ) );
         this.paymentTypes = options.payment_types;
     },
     methods: {
-        money, number, date, openPdf,
+        money, number, date, openPdf, url,
         async load() {
             try {
                 this.invoice = await api( 'get', url( `/api/hdental/invoices/${this.props.id}` ) );

@@ -166,6 +166,7 @@ class InvoicesController extends DashboardController
                 'phone' => $order->customer->phone ?? null,
                 'email' => $order->customer->email ?? null,
                 'owed_amount' => (float) ( $order->customer->owed_amount ?? 0 ),
+                'walk_in' => ! $order->customer || str_starts_with( (string) $order->customer->email, 'comptoir@' ),
             ],
             'subtotal' => (float) $order->subtotal,
             'discount' => (float) $order->discount,
@@ -177,6 +178,9 @@ class InvoicesController extends DashboardController
             'shipping' => (float) $order->shipping,
             'editable' => $invoice instanceof Invoice && $this->isEditable( $order ),
             'can_edit' => ns()->allowedTo( 'hdental.update.invoices' ),
+            'can_return' => ns()->allowedTo( 'hdental.return.sales' ) && ! in_array( $order->payment_status, [ Order::PAYMENT_VOID, Order::PAYMENT_REFUNDED, Order::PAYMENT_HOLD ] ),
+            'can_cancel' => ns()->allowedTo( 'hdental.void.sales' ) && ! in_array( $order->payment_status, [ Order::PAYMENT_VOID, Order::PAYMENT_HOLD ] ),
+            'voidance_reason' => $order->payment_status === Order::PAYMENT_VOID ? $order->voidance_reason : null,
             'revisions' => $invoice ? $this->history( DocumentRevision::TYPE_INVOICE, $invoice->id ) : [],
             'avoirs' => SaleReturn::where( 'order_id', $order->id )->orderBy( 'id' )->get()->map( fn( SaleReturn $return ) => [
                 'number' => $return->number,
@@ -253,6 +257,49 @@ class InvoicesController extends DashboardController
         }
 
         return $this->success( $message, [ 'order_id' => $order->id, 'revision' => $revision->revision ] );
+    }
+
+    /**
+     * Products returned by the customer (same rules as a return on the sale).
+     */
+    public function storeReturn( Request $request, Order $order )
+    {
+        $request->validate( [
+            'lines' => 'required|array|min:1',
+            'lines.*.order_product_id' => 'required|integer',
+            'lines.*.quantity' => 'required|numeric|min:0',
+            'lines.*.condition' => 'nullable|in:unspoiled,damaged',
+            'refund_method' => 'nullable|string',
+            'reason' => 'nullable|string|max:500',
+        ], [ 'lines.required' => __( 'Indiquez au moins une quantité à retourner.' ) ] );
+
+        $return = app( \App\Services\HDental\SalesService::class )->returnProducts( $order, $request->all() );
+
+        return $this->success( sprintf( __( 'Retour %s enregistré.' ), $return->number ), [
+            'id' => $return->id,
+            'number' => $return->number,
+            'returned_value' => $return->returned_value,
+            'refunded_amount' => $return->refunded_amount,
+        ] );
+    }
+
+    public function cancelPreview( Order $order )
+    {
+        return app( \App\Services\HDental\SaleCancellationService::class )->preview( $order );
+    }
+
+    public function cancel( Request $request, Order $order )
+    {
+        $data = $request->validate( [
+            'reason' => 'required|string|min:3|max:500',
+            'give_back' => 'nullable|in:refund,credit',
+            'refund_method' => 'nullable|string',
+        ], [ 'reason.required' => __( 'Le motif d\'annulation est obligatoire.' ), 'reason.min' => __( 'Précisez le motif d\'annulation.' ) ] );
+
+        $result = app( \App\Services\HDental\SaleCancellationService::class )->cancel( $order, $data );
+        $label = Invoice::where( 'order_id', $order->id )->value( 'number' ) ?? $order->code;
+
+        return $this->success( SalesController::cancellationMessage( sprintf( __( 'Facture %s annulée, produits remis en stock.' ), $label ), $result ), $result );
     }
 
     protected function isEditable( Order $order ): bool

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard\HDental;
 
+use App\Services\HDental\SaleCancellationService;
 use App\Http\Controllers\DashboardController;
 use App\Models\Order;
 use App\Services\HDental\SalesService;
@@ -67,11 +68,38 @@ class SalesController extends DashboardController
     {
         $data = $request->validate( [
             'reason' => 'required|string|min:3|max:500',
+            'give_back' => 'nullable|in:refund,credit',
+            'refund_method' => 'nullable|string',
         ], [ 'reason.required' => __( 'Le motif d\'annulation est obligatoire.' ), 'reason.min' => __( 'Précisez le motif d\'annulation.' ) ] );
 
-        $this->sales->void( $order, $data[ 'reason' ] );
+        $result = $this->sales->void( $order, $data[ 'reason' ], $data );
 
-        return $this->success( sprintf( __( 'Vente %s annulée, stock réintégré.' ), $order->code ) );
+        return $this->success( self::cancellationMessage( sprintf( __( 'Vente %s annulée, stock réintégré.' ), $order->code ), $result ), $result );
+    }
+
+    public function cancelPreview( Order $order )
+    {
+        return app( SaleCancellationService::class )->preview( $order );
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     */
+    public static function cancellationMessage( string $message, array $result ): string
+    {
+        if ( ( $result[ 'kept' ] ?? 0 ) > 0 && ! empty( $result[ 'give_back' ] ) ) {
+            $message .= ' ' . sprintf(
+                $result[ 'give_back' ] === SaleCancellationService::GIVE_BACK_CREDIT ? __( '%s gardés en avoir sur le compte du client (%s).' ) : __( '%s à rendre au client (%s).' ),
+                ns()->currency->define( $result[ 'kept' ] )->format(),
+                $result[ 'avoir' ]
+            );
+        }
+
+        if ( ! empty( $result[ 'delivery_notes' ] ) ) {
+            $message .= ' ' . sprintf( __( 'Bons de livraison annulés : %s.' ), implode( ', ', $result[ 'delivery_notes' ] ) );
+        }
+
+        return $message;
     }
 
     public function note( Request $request, Order $order )

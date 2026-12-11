@@ -7,6 +7,7 @@ use App\Models\HDental\Invoice;
 use App\Models\HDental\PaymentDetail;
 use App\Models\HDental\SaleReturn;
 use App\Models\Order;
+use App\Models\CustomerAccountHistory;
 use App\Models\OrderPayment;
 use App\Models\OrderProduct;
 use App\Models\OrderProductRefund;
@@ -446,10 +447,17 @@ class SalesService
                 ];
             }
 
+            /**
+             * Money to give back = what was kept beyond the new total. With "Avoir sur le compte client" NexoPOS
+             * credits the customer account with the amount passed as total (it used to receive 0).
+             */
+            $expectedRefund = max( 0, round( $netPaid - ( (float) $order->total - $returnedValue ), 2 ) );
+            $creditsAccount = $method === OrderPayment::PAYMENT_ACCOUNT && $expectedRefund > 0;
+
             $result = $this->orders->refundOrder( $order, [
-                'payment' => [ 'identifier' => $method ],
+                'payment' => [ 'identifier' => $method === OrderPayment::PAYMENT_ACCOUNT && ! $creditsAccount ? OrderPayment::PAYMENT_CASH : $method ],
                 'refund_shipping' => false,
-                'total' => 0,
+                'total' => $creditsAccount ? $expectedRefund : 0,
                 'products' => $products,
             ] );
 
@@ -459,6 +467,19 @@ class SalesService
 
             $newTotal = (float) $order->total;
             $refundedAmount = max( 0, round( $netPaid - $newTotal, 2 ) );
+
+            /**
+             * The customer account must hold exactly what is owed (rounding of discounts).
+             */
+            if ( $creditsAccount && abs( $refundedAmount - $expectedRefund ) > 0.009 && $order->customer ) {
+                app( \App\Services\CustomerService::class )->saveTransaction(
+                    customer: $order->customer,
+                    operation: $refundedAmount > $expectedRefund ? CustomerAccountHistory::OPERATION_REFUND : CustomerAccountHistory::OPERATION_DEDUCT,
+                    amount: abs( $refundedAmount - $expectedRefund ),
+                    description: __( 'Ajustement de l\'avoir du retour' ),
+                    details: [ 'order_id' => $order->id, 'author_id' => Auth::id() ],
+                );
+            }
 
             $saleReturn = new SaleReturn;
             $saleReturn->number = $this->sequences->next( 'return' );
@@ -488,23 +509,18 @@ class SalesService
     /**
      * Cancels a sale: its products go back to stock.
      */
-    public function void( Order $order, string $reason ): void
+    /**
+     * Cancels a sale: its products go back to stock, the money paid is refunded or kept as a customer credit,
+     * its delivery notes are cancelled (see SaleCancellationService).
+     *
+     * @param  array<string, mixed> $options give_back (refund|credit), refund_method
+     * @return array<string, mixed>
+     */
+    public function void( Order $order, string $reason, array $options = [] ): array
     {
         $this->assertVisible( $order );
 
-        if ( $order->payment_status === Order::PAYMENT_VOID ) {
-            throw new NotAllowedException( __( 'Cette vente est déjà annulée.' ) );
-        }
-
-        DB::transaction( function () use ( $order, $reason ) {
-            $this->orders->void( $order, $reason );
-
-            $this->logger->log( 'voided', 'sales', sprintf(
-                __( 'Vente %s annulée : %s' ),
-                $order->code,
-                $reason
-            ), $order, $order->code );
-        } );
+        return app( SaleCancellationService::class )->cancel( $order, array_merge( $options, [ 'reason' => $reason ] ) );
     }
 
     public function updateNote( Order $order, ?string $note ): void

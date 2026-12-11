@@ -21,6 +21,8 @@
                         <span class="flex-auto"></span>
                         <button v-if="[ 'partial', 'delivered' ].includes( note.status ) && ! note.invoice" type="button" class="hd-btn sm danger" @click="cancel"><i class="las la-undo"></i> Annuler (retour stock)</button>
                         <button v-if="note.status === 'draft'" type="button" class="hd-btn sm danger" @click="remove"><i class="las la-trash"></i> Supprimer</button>
+                        <a v-if="note.invoice && [ 'invoiced', 'partial', 'delivered' ].includes( note.status )" :href="links.invoice( note.invoice.order_id ) + '?action=retour'" class="hd-btn sm" title="Le client rend des produits : retour sur la facture (stock, remboursement ou avoir)"><i class="las la-undo-alt"></i> Retour de marchandise</a>
+                        <a v-else-if="[ 'partial', 'delivered' ].includes( note.status ) && note.can_edit" :href="links.edit" class="hd-btn sm" title="Le client rend des produits : réduisez les quantités livrées, le stock est réintégré"><i class="las la-undo-alt"></i> Retour de marchandise</a>
                         <span v-if="note.invoice" class="text-sm">Facture : <a :href="links.invoice( note.invoice.order_id )" class="hd-link">{{ note.invoice.number }}</a></span>
                     </div>
 

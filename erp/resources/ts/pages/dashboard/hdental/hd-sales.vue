@@ -291,6 +291,7 @@
             </template>
         </hd-modal>
 
+        <hd-cancel-sale-modal v-if="sale" v-model="cancelOpen" :title="'Annuler la vente ' + sale.code" :preview-url="url( `/api/hdental/sales/${sale.id}/cancel-preview` )" :cancel-url="url( `/api/hdental/sales/${sale.id}/void` )" :payment-types="props.payment_types || []" @saved="refreshSale"></hd-cancel-sale-modal>
         <hd-payment-modal v-if="sale" v-model="paymentOpen" :order-id="sale.id" :due="sale.due" :payment-types="props.payment_types || []" @saved="refreshSale"></hd-payment-modal>
     </div>
 </template>
@@ -304,13 +305,14 @@ import HdModal from './components/HdModal.vue';
 import HdSelect from './components/HdSelect.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdPaymentModal from './components/HdPaymentModal.vue';
-import { api, url, money, number, date, time, initials, paymentIcon, periodRange, openPdf, notifyError, notifySuccess, confirmAction, promptAction } from './shared';
+import HdCancelSaleModal from './components/HdCancelSaleModal.vue';
+import { api, url, money, number, date, time, initials, paymentIcon, periodRange, openPdf, notifyError, notifySuccess, confirmAction } from './shared';
 
 const emptySummary = () => ({ count: 0, void_count: 0, revenue: 0, collected: 0, due: 0, average: 0, returns_count: 0, returns_value: 0, refunded: 0, payments: [] as any[], sellers: [] as any[], hourly: [] as any[] });
 
 export default {
     name: 'hd-sales',
-    components: { HdPageHeader, HdStatTile, HdDataList, HdBadge, HdDrawer, HdModal, HdSelect, HdSpinner, HdPaymentModal },
+    components: { HdPageHeader, HdStatTile, HdDataList, HdBadge, HdDrawer, HdModal, HdSelect, HdSpinner, HdPaymentModal, HdCancelSaleModal },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         const initialPeriod = this.props.from ? 'custom' : 'today';
@@ -328,6 +330,7 @@ export default {
             saleLoading: false,
             noteDraft: '',
             returnOpen: false,
+            cancelOpen: false,
             returnLines: [] as any[],
             returnForm: { refund_method: 'cash-payment', reason: '' },
             paymentOpen: false,
@@ -519,18 +522,8 @@ export default {
                 this.saving = false;
             }
         },
-        async voidSale() {
-            const reason = await promptAction( `Annuler la vente ${this.sale.code}`, 'Les articles seront réintégrés au stock. La vente reste visible avec le statut « Annulée ».', { label: 'Motif de l\'annulation', required: true, placeholder: 'Ex. erreur de saisie, client a renoncé…', requiredMessage: 'Indiquez le motif de l\'annulation.' }, { confirmLabel: 'Annuler la vente', tone: 'danger' } );
-            if ( reason === null ) {
-                return;
-            }
-            try {
-                const result = await api( 'post', url( `/api/hdental/sales/${this.sale.id}/void` ), { reason } );
-                notifySuccess( result.message );
-                await this.refreshSale();
-            } catch ( error ) {
-                notifyError( error );
-            }
+        voidSale() {
+            this.cancelOpen = true;
         },
         async registerInvoice() {
             if ( ! await confirmAction( 'Générer une facture', `Attribuer un numéro de facture légal à la vente ${this.sale.code} ?` ) ) {
