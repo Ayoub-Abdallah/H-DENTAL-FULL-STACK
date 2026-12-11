@@ -3,7 +3,7 @@ import { DbService, type Param } from '../../common/db.service.js';
 import { mediaUrl } from '../../common/mappers.js';
 import { slugify } from '../../common/util.js';
 import { OrdersService, mapOrder } from '../orders/orders.service.js';
-import type { CatalogDto, HideOthersDto, StockDto } from './integration.schemas.js';
+import type { CatalogDto, HideOthersDto, PurgeOthersDto, StockDto } from './integration.schemas.js';
 
 type Texts = { fr?: string | null; ar?: string | null; en?: string | null } | null | undefined;
 
@@ -268,6 +268,64 @@ export class IntegrationService {
     }
     await this.db.batch(statements);
     return { hidden: hide.length };
+  }
+
+  /**
+   * Deletes for good what the POS does not manage (demo catalogue, old articles): products, their photos,
+   * reviews and wishlist entries, then the categories and brands left empty that the POS does not use.
+   * Past orders keep their lines (name, reference, price).
+   */
+  async purgeOthers(dto: PurgeOthersDto, deleteMedia: (key: string) => Promise<void>) {
+    const keep = new Set(dto.keepSkus.map((s) => s.toLowerCase()));
+    const rows = await this.db.all<{ id: number; sku: string; image_key: string | null }>(`SELECT id, sku, image_key FROM products WHERE pos_managed = 0`);
+    const doomed = rows.filter((r) => !keep.has(r.sku.toLowerCase()));
+    const ids = doomed.map((r) => r.id);
+
+    const imageKeys = new Set<string>(doomed.map((r) => r.image_key).filter((k): k is string => !!k));
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const gallery = await this.db.all<{ image_key: string }>(`SELECT image_key FROM product_images WHERE product_id IN (${chunk.map(() => '?').join(',')})`, chunk);
+      gallery.forEach((g) => imageKeys.add(g.image_key));
+    }
+
+    const statements = [];
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      statements.push(this.db.prepare(`DELETE FROM products WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk));
+    }
+    if (statements.length) await this.db.batch(statements);
+
+    const emptyCategories = await this.db.all<{ id: number; image_key: string | null }>(
+      `SELECT id, image_key FROM categories WHERE pos_ref IS NULL AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = categories.id)`,
+    );
+    const emptyBrands = await this.db.all<{ id: number; logo_key: string | null }>(
+      `SELECT id, logo_key FROM brands WHERE pos_ref IS NULL AND NOT EXISTS (SELECT 1 FROM products p WHERE p.brand_id = brands.id)`,
+    );
+    emptyCategories.forEach((c) => c.image_key && imageKeys.add(c.image_key));
+    emptyBrands.forEach((b) => b.logo_key && imageKeys.add(b.logo_key));
+
+    const cleanup = [];
+    if (emptyCategories.length) cleanup.push(this.db.prepare(`DELETE FROM categories WHERE id IN (${emptyCategories.map(() => '?').join(',')})`, emptyCategories.map((c) => c.id)));
+    if (emptyBrands.length) cleanup.push(this.db.prepare(`DELETE FROM brands WHERE id IN (${emptyBrands.map(() => '?').join(',')})`, emptyBrands.map((b) => b.id)));
+    if (cleanup.length) await this.db.batch(cleanup);
+
+    // Photos still used elsewhere (a POS product, an order line) stay in storage.
+    let images = 0;
+    for (const key of imageKeys) {
+      if (/^https?:\/\//.test(key) || key.startsWith('/')) continue;
+      const used = await this.db.first<{ n: number }>(
+        `SELECT (SELECT COUNT(*) FROM products WHERE image_key = ?) + (SELECT COUNT(*) FROM product_images WHERE image_key = ?)
+              + (SELECT COUNT(*) FROM categories WHERE image_key = ?) + (SELECT COUNT(*) FROM brands WHERE logo_key = ?)
+              + (SELECT COUNT(*) FROM order_items WHERE image_key = ?) AS n`,
+        [key, key, key, key, key],
+      );
+      if ((used?.n ?? 0) === 0) {
+        await deleteMedia(key).catch(() => undefined);
+        images++;
+      }
+    }
+
+    return { products: ids.length, categories: emptyCategories.length, brands: emptyBrands.length, images };
   }
 
   /** `id` is a numeric id or a sub-query built from an escaped slug, never raw input. */

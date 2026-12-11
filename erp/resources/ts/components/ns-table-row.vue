@@ -6,10 +6,10 @@
         <td v-if="prependOptions && showOptions" class="font-sans p-1">
             <div class=""> <!-- flex items-center justify-center -->
                 <button @click="toggleMenu( $event )" :class="row.$toggled ? 'active': ''" class="ns-inset-button outline-hidden rounded-full w-24 text-xs m-1 p-1 border"><i class="las la-ellipsis-h"></i> {{ __( 'Options' ) }}</button>
-                <div @click="toggleMenu( $event )" v-if="row.$toggled" class="absolute w-full h-full z-10 top-0 left-0"></div>
+                <div @click="toggleMenu( $event )" v-if="row.$toggled" class="fixed inset-0 z-40"></div>
                 <div class="dropdown-holder">
                     <!-- @todo: Move to decoupled component -->
-                    <div v-if="row.$toggled" class="zoom-in-entrance anim-duration-300 ns-menu-wrapper hidden z-50 origin-top-left mt-2">
+                    <div v-if="row.$toggled" class="zoom-in-entrance anim-duration-300 ns-menu-wrapper z-50 origin-top-left" style="position: fixed; visibility: hidden">
                         <div class="rounded-md">
                             <div role="menu" aria-orientation="vertical" aria-labelledby="options-menu">
                                 <template :key="index" v-for="(action,index) of row.$actions">
@@ -50,9 +50,9 @@
         <td v-if="!prependOptions && showOptions" class="font-sans p-1 flex flex-col items-center justify-center">
             <div class=""> <!-- flex items-center justify-center -->
                 <button @click="toggleMenu( $event )" :class="row.$toggled ? 'active': ''" class="ns-inset-button outline-hidden rounded-full w-24 text-sm p-1 border"><i class="las la-ellipsis-h"></i> {{ __( 'Options' ) }}</button>
-                <div @click="toggleMenu( $event )" v-if="row.$toggled" class="absolute w-full h-full z-10 top-0 left-0"></div>
+                <div @click="toggleMenu( $event )" v-if="row.$toggled" class="fixed inset-0 z-40"></div>
                 <div class="dropdown-holder">
-                    <div v-if="row.$toggled" class="zoom-in-entrance anim-duration-300 z-50 origin-bottom-right mt-2 -ml-31 w-56 absolute rounded-md shadow-lg ns-menu-wrapper">
+                    <div v-if="row.$toggled" class="zoom-in-entrance anim-duration-300 z-50 origin-top-right w-56 rounded-md shadow-lg ns-menu-wrapper" style="position: fixed; visibility: hidden">
                         <div class="rounded-md">
                             <div role="menu" aria-orientation="vertical" aria-labelledby="options-menu">
                                 <template :key="index" v-for="(action,index) of row.$actions">
@@ -91,6 +91,9 @@ export default {
     mounted() {
         // ...
     },
+    beforeUnmount() {
+        this.stopListening();
+    },
     methods: {
         __,
         sanitizeHTML,
@@ -102,30 +105,62 @@ export default {
                 left: rect.left + window.pageXOffset,
             };
         },
-        toggleMenu( element ) {
+        /**
+         * Opens the row menu next to its button, in screen coordinates: tables scroll horizontally, so a menu
+         * positioned inside them was cut off (it appeared, then vanished). Opens upwards near the bottom of
+         * the screen and closes when the page scrolls.
+         */
+        toggleMenu( event?: Event ) {
             this.row.$toggled   =   !this.row.$toggled;
             this.$emit( 'toggled', this.row );
 
             if ( this.row.$toggled ) {
-                setTimeout(() => {
-                    const dropdown                  =   this.$el.querySelectorAll( '.dropdown-holder > .ns-menu-wrapper' )[0];
-                    const parent                    =   this.$el.querySelectorAll( '.dropdown-holder' )[0];
-                    const offset                    =   this.getElementOffset( parent );
-                    dropdown.style.top              =   offset.top + 'px';
-                    dropdown.style.left             =   offset.left + 'px';
-
-                    dropdown.classList.remove( 'hidden' );
-                    
-                    if ( parent !== undefined ) {
-                        parent.classList.remove( 'off' );
-                        parent.classList.add( 'on' );
-                    }
-                }, 100 );
+                const trigger   =   ( event?.currentTarget as HTMLElement | undefined );
+                this.$nextTick( () => this.placeMenu( trigger && trigger.classList.contains( 'ns-inset-button' ) ? trigger : undefined ) );
+                window.addEventListener( 'scroll', this.closeMenu, true );
+                window.addEventListener( 'resize', this.closeMenu );
             } else {
-                const parent                    =   this.$el.querySelectorAll( '.dropdown-holder' )[0];
-                parent.classList.remove( 'on' );
-                parent.classList.add( 'off' );
+                this.stopListening();
             }
+        },
+        placeMenu( trigger?: HTMLElement ) {
+            const dropdown  =   this.$el.querySelector( '.dropdown-holder > .ns-menu-wrapper' ) as HTMLElement | null;
+            const anchor    =   trigger || this.$el.querySelector( '.ns-inset-button' ) as HTMLElement | null;
+
+            if ( ! dropdown || ! anchor ) {
+                return;
+            }
+
+            const rect      =   anchor.getBoundingClientRect();
+            const width     =   dropdown.offsetWidth || 224;
+            const height    =   dropdown.offsetHeight || 0;
+            const gap       =   6;
+
+            let left        =   this.prependOptions ? rect.left : rect.right - width;
+            left            =   Math.max( 8, Math.min( left, window.innerWidth - width - 8 ) );
+
+            let top         =   rect.bottom + gap;
+
+            if ( top + height > window.innerHeight - 8 && rect.top - height - gap > 8 ) {
+                top         =   rect.top - height - gap;
+            }
+
+            dropdown.style.left         =   left + 'px';
+            dropdown.style.top          =   top + 'px';
+            dropdown.style.margin       =   '0';
+            dropdown.style.visibility   =   'visible';
+        },
+        closeMenu() {
+            if ( this.row.$toggled ) {
+                this.row.$toggled   =   false;
+                this.$emit( 'toggled', this.row );
+            }
+
+            this.stopListening();
+        },
+        stopListening() {
+            window.removeEventListener( 'scroll', this.closeMenu, true );
+            window.removeEventListener( 'resize', this.closeMenu );
         },
         handleChanged( event ) {
             this.row.$checked   =   event;

@@ -86,6 +86,11 @@ final class HDentalPagesSmokeTest extends TestCase
             ( $id = PurchaseOrder::value( 'id' ) ) ? "dashboard/documents/commande/{$id}" : null,
             ( $id = Invoice::value( 'order_id' ) ) ? "dashboard/factures/{$id}" : null,
             ( $id = Invoice::value( 'order_id' ) ) ? "dashboard/documents/facture/{$id}" : null,
+            ( $id = Invoice::value( 'order_id' ) ) ? "dashboard/factures/{$id}/modifier" : null,
+            ( $id = DeliveryNote::value( 'id' ) ) ? "dashboard/bons-de-livraison/{$id}/modifier" : null,
+            ( $id = Quote::value( 'id' ) ) ? "dashboard/documents/devis/{$id}?proforma=1" : null,
+            'dashboard/parametres/roles',
+            'dashboard/parametres/acces',
         ] );
 
         $this->assertGreaterThanOrEqual( 8, count( $paths ), 'The testing database should contain demo documents.' );

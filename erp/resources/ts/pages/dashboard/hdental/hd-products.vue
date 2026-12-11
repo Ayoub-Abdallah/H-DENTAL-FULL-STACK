@@ -47,6 +47,7 @@
             </template>
             <template #cell-sale_price="{ row }">
                 <div class="font-semibold">{{ money( row.sale_price ) }}</div>
+                <div v-if="row.retail_price && Math.abs( row.retail_price - row.sale_price ) > 0.005" class="text-xs hd-muted" title="Prix de détail (boutique en ligne)">Détail {{ money( row.retail_price ) }}</div>
                 <div class="hd-cell-sub">Achat {{ money( row.cost ) }}</div>
             </template>
             <template #cell-stock="{ row }">
@@ -93,7 +94,7 @@ export default {
             columns: [
                 { key: 'name', label: 'Produit' },
                 { key: 'category', label: 'Catégorie · marque' },
-                { key: 'sale_price', label: 'Prix de vente', align: 'right' },
+                { key: 'sale_price', label: 'Prix de gros', align: 'right' },
                 { key: 'stock', label: 'Stock', align: 'right' },
                 { key: 'status', label: 'Statut' },
                 { key: 'actions', label: '', align: 'right' },

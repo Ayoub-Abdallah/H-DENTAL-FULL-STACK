@@ -12,7 +12,7 @@ import { useAuth } from '@/store/auth';
 import { useCart } from '@/store/cart';
 import { useToast } from '@/store/toast';
 import { Breadcrumbs, Field, PageHeader, Price, Spinner, useTitle } from '@/components/ui';
-import { FreeShippingBar } from './Cart';
+import { FreeShippingBar, PricesOnRequestNote } from './Cart';
 import { ProductPlaceholder } from '@/components/Logo';
 
 type Form = {
@@ -300,6 +300,7 @@ export default function Checkout() {
             {isDZ && (
               <div className="mt-5">
                 <FreeShippingBar subtotal={quote?.subtotal ?? cart.subtotal} />
+                <PricesOnRequestNote />
               </div>
             )}
             <button type="submit" className="btn-primary mt-5 w-full" disabled={place.isPending || !quote}>

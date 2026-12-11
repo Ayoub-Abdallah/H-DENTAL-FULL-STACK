@@ -562,10 +562,23 @@ final class HDentalWebShopAssistantTest extends TestCase
         $this->assertTrue( $conversation->fresh()->needs_attention );
     }
 
+    /**
+     * A message written by the customer in the conversation.
+     */
+    private function customerSays( ChatConversation $conversation, string $text ): void
+    {
+        $message = new ChatMessage;
+        $message->conversation_id = $conversation->id;
+        $message->role = ChatMessage::ROLE_USER;
+        $message->content = $text;
+        $message->save();
+    }
+
     public function test_order_request_tool_records_an_order_to_confirm(): void
     {
         $assistant = app( AssistantService::class );
         $conversation = $assistant->startConversation( ChatConversation::CHANNEL_WHATSAPP, '213555000111', [ 'contact_phone' => '+213555000111' ] );
+        $this->customerSays( $conversation, 'Je suis Dr Sara Test, livrez à Hydra (Alger) svp' );
 
         $tools = app( AssistantTools::class );
         $tools->conversation = $conversation;
@@ -589,12 +602,48 @@ final class HDentalWebShopAssistantTest extends TestCase
         $this->assertTrue( $conversation->fresh()->needs_attention );
     }
 
+    public function test_an_order_needs_a_phone_number_written_by_the_customer(): void
+    {
+        $conversation = app( AssistantService::class )->startConversation( ChatConversation::CHANNEL_WEB );
+        $tools = app( AssistantTools::class );
+        $tools->conversation = $conversation;
+        $order = [ 'customer_name' => 'Walid Messaoudi', 'wilaya' => 'Oran', 'address' => 'Bir El Djir', 'items' => [ [ 'reference' => 'HD-0103', 'quantity' => 1 ] ] ];
+
+        $this->customerSays( $conversation, 'Je suis Walid Messaoudi, envoyez à Bir El Djir, Oran' );
+
+        $invented = $tools->createOrderRequest( array_merge( $order, [ 'phone' => '0555 55 55 55' ] ) );
+        $this->assertFalse( $invented[ 'created' ], 'A number the customer never wrote is refused.' );
+        $this->assertStringContainsString( 'téléphone', $invented[ 'error' ] );
+
+        $missing = $tools->createOrderRequest( $order );
+        $this->assertFalse( $missing[ 'created' ] );
+        $this->assertStringContainsString( 'numéro', $missing[ 'error' ] );
+
+        $this->customerSays( $conversation, 'mon numéro 0555555555' );
+        $fake = $tools->createOrderRequest( array_merge( $order, [ 'phone' => '0555555555' ] ) );
+        $this->assertFalse( $fake[ 'created' ], 'A fake number is refused even when typed.' );
+        $this->assertStringContainsString( 'valide', $fake[ 'error' ] );
+
+        $this->customerSays( $conversation, 'Pardon, c\'est le +213 661 23 45 67' );
+        $created = $tools->createOrderRequest( array_merge( $order, [ 'phone' => '0661234567' ] ) );
+        $this->assertTrue( $created[ 'created' ] );
+        $this->assertSame( '0661234567', WebOrder::where( 'number', $created[ 'number' ] )->value( 'phone' ) );
+
+        $other = app( AssistantService::class )->startConversation( ChatConversation::CHANNEL_WEB );
+        $tools->conversation = $other;
+        $this->customerSays( $other, 'Bonjour, 0661 23 45 67, livraison à Oran' );
+        $invention = $tools->createOrderRequest( array_merge( $order, [ 'phone' => '0661234567' ] ) );
+        $this->assertFalse( $invention[ 'created' ], 'A name the customer did not give is refused.' );
+        $this->assertStringContainsString( 'nom', $invention[ 'error' ] );
+    }
+
     public function test_completing_an_order_updates_it_instead_of_creating_a_duplicate(): void
     {
         $assistant = app( AssistantService::class );
         $conversation = $assistant->startConversation( ChatConversation::CHANNEL_WEB );
         $tools = app( AssistantTools::class );
         $tools->conversation = $conversation;
+        $this->customerSays( $conversation, 'Horia, 0733 22 11 00, Mostaganem' );
 
         $first = $tools->createOrderRequest( [
             'customer_name' => 'Horia', 'phone' => '0733221100', 'wilaya' => 'Mostaganem', 'address' => 'Mostaganem',
@@ -609,6 +658,7 @@ final class HDentalWebShopAssistantTest extends TestCase
         $this->assertFalse( $duplicate[ 'created' ] );
         $this->assertSame( $first[ 'number' ], $duplicate[ 'existing_number' ] );
 
+        $this->customerSays( $conversation, 'Mon adresse : rue Bouhraoua, Mostaganem' );
         $updated = $tools->updateOrderRequest( [ 'address' => 'Rue Bouhraoua, Mostaganem', 'items' => [ [ 'reference' => 'HD-0103', 'quantity' => 5 ], [ 'reference' => 'HD-0106', 'quantity' => 1 ] ] ] );
         $this->assertTrue( $updated[ 'updated' ] );
         $this->assertSame( [ 'adresse', 'produits' ], $updated[ 'changes' ] );
@@ -620,6 +670,7 @@ final class HDentalWebShopAssistantTest extends TestCase
         $this->assertEqualsWithDelta( 5 * 350 + 9800, $order->total, 0.001 );
         $this->assertStringContainsString( 'Modifiée par l\'assistant', collect( $order->events )->last()[ 'note' ] );
 
+        $this->customerSays( $conversation, 'Une autre commande séparée, livrée à Oran' );
         $separate = $tools->createOrderRequest( [
             'customer_name' => 'Horia', 'phone' => '0733221100', 'wilaya' => 'Oran', 'address' => 'Oran',
             'items' => [ [ 'reference' => 'HD-0105', 'quantity' => 1 ] ], 'new_order' => true,
@@ -628,8 +679,10 @@ final class HDentalWebShopAssistantTest extends TestCase
 
         $order->status = WebOrder::STATUS_CONFIRMED;
         $order->save();
+        $this->customerSays( $conversation, 'Finalement livrez ailleurs' );
         $locked = $tools->updateOrderRequest( [ 'number' => $order->number, 'address' => 'Ailleurs' ] );
         $this->assertFalse( $locked[ 'updated' ] );
+        $this->assertStringContainsString( 'conseiller', $locked[ 'error' ], 'A confirmed order is no longer changed by the assistant.' );
     }
 
     public function test_handoff_stops_the_bot_until_an_agent_hands_back(): void

@@ -3,6 +3,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Loader2, Minus, Plus, Star } fro
 import { useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n';
 import { cx, formatDA } from '@/lib/format';
+import { useShowPrices } from '@/lib/settings';
 
 export function useTitle(title?: string) {
   const { t } = useI18n();
@@ -46,8 +47,13 @@ export function Stars({ value, size = 'sm' }: { value: number; size?: 'sm' | 'md
   );
 }
 
-export function Price({ amount, className }: { amount: number; className?: string }) {
-  const { lang } = useI18n();
+/** An amount in DA, or "Prix sur demande" when the shop hides its prices. */
+export function Price({ amount, className }: { amount: number | null | undefined; className?: string }) {
+  const { lang, t } = useI18n();
+  const showPrices = useShowPrices();
+  if (!showPrices || amount === null || amount === undefined) {
+    return <span className={cx('whitespace-nowrap', className, '!text-[0.8em] !font-semibold')}>{t('price.onRequest')}</span>;
+  }
   return (
     <span dir="ltr" className={cx('whitespace-nowrap', className)}>
       {formatDA(amount, lang)}

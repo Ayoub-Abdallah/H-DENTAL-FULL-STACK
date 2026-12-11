@@ -97,7 +97,7 @@ export default function ProductDetail() {
 
           <div className="mt-6 flex flex-wrap items-end gap-3">
             <Price amount={p.price} className="font-display text-[36px] leading-none font-extrabold text-primary-600" />
-            {p.compareAtPrice && p.compareAtPrice > p.price && (
+            {p.price !== null && p.compareAtPrice && p.compareAtPrice > p.price && (
               <>
                 <Price amount={p.compareAtPrice} className="pb-1 text-lg text-subtle line-through" />
                 <span className="mb-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-600">

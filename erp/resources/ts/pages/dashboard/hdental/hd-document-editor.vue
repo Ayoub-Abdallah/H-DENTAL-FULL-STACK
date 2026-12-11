@@ -25,6 +25,11 @@
                         <h2 class="hd-card-title flex items-center gap-2"><i class="las la-list text-2xl text-[#0b6bff]"></i> {{ mode === 'delivery' ? 'Articles livrés' : 'Produits' }}</h2>
                         <span class="text-sm hd-muted">{{ lines.length }} ligne(s)</span>
                     </div>
+                    <div v-if="revising" class="mb-4 rounded-xl bg-[#fff8eb] border border-[#ffe3b3] px-4 py-3 text-sm text-[#7a4a00]">
+                        <i class="las la-history text-[#f0600a]"></i>
+                        <template v-if="mode === 'invoice'">Vous modifiez une facture émise : le stock, les paiements, la comptabilité et les bons de livraison liés seront ajustés, et la modification sera gardée dans l'historique avec son motif.</template>
+                        <template v-else>Vous modifiez un bon de livraison validé : seules les différences de quantités bougent le stock{{ linkedInvoice ? ', et la facture ' + linkedInvoice + ' pourra être mise à jour' : '' }}. La modification est gardée dans l'historique avec son motif.</template>
+                    </div>
                     <div v-if="! linesLocked && ! sourceLines" class="mb-4">
                         <hd-product-picker @selected="addProduct"></hd-product-picker>
                     </div>
@@ -65,7 +70,7 @@
                                         </td>
                                         <td class="num hd-muted">{{ number( line.quantity_already_delivered || 0, 3 ) }}</td>
                                         <td class="num" :class="remaining( line ) > 0 ? 'text-[#f0600a] font-semibold' : 'text-[#0e9f6e]'">{{ number( remaining( line ), 3 ) }}</td>
-                                        <td class="num"><input type="number" min="0" :max="sourceLines ? line.quantity_remaining : undefined" step="1" class="hd-input sm text-right" v-model.number="line.quantity_delivered" aria-label="Quantité à livrer" /></td>
+                                        <td class="num"><input type="number" min="0" :max="sourceLines && ! form.order_id ? line.quantity_remaining : undefined" step="1" class="hd-input sm text-right" :class="{ 'hd-input-warning': sourceLines && form.order_id && Number( line.quantity_delivered ) > Number( line.quantity_remaining ) }" v-model.number="line.quantity_delivered" aria-label="Quantité à livrer" /></td>
                                         <td class="num font-semibold">{{ money( lineTotal( line.quantity_delivered, line.unit_price, line.discount_percentage ) ) }}</td>
                                         <td v-if="! sourceLines" class="num"><button type="button" class="hd-btn sm ghost" @click="removeLine( index )" aria-label="Supprimer la ligne"><i class="las la-trash text-[#dc2626]"></i></button></td>
                                     </template>
@@ -136,6 +141,10 @@
                     <dl class="flex flex-col gap-2 text-[14px]">
                         <div class="flex justify-between"><dt class="hd-muted">Sous-total</dt><dd class="font-semibold">{{ money( totals.subtotal ) }}</dd></div>
                         <div v-if="totals.discount > 0" class="flex justify-between"><dt class="hd-muted">Remise</dt><dd class="font-semibold text-[#dc2626]">− {{ money( totals.discount ) }}</dd></div>
+                        <div v-if="mode === 'invoice' && revising" class="flex justify-between items-center gap-3">
+                            <dt class="hd-muted"><label for="shipping">Frais de livraison</label></dt>
+                            <dd><input id="shipping" type="number" min="0" step="0.01" class="hd-input sm text-right w-32" v-model.number="form.shipping" /></dd>
+                        </div>
                         <template v-if="tvaRate > 0">
                             <div class="flex justify-between"><dt class="hd-muted">Total HT</dt><dd>{{ money( totals.withoutTax ) }}</dd></div>
                             <div class="flex justify-between"><dt class="hd-muted">TVA {{ tvaRate }} % (incluse)</dt><dd>{{ money( totals.tax ) }}</dd></div>
@@ -147,7 +156,18 @@
                     </dl>
                 </div>
 
-                <div v-if="mode === 'invoice'" class="hd-card p-6">
+                <div v-if="mode === 'invoice' && revising && invoiceInfo" class="hd-card p-6">
+                    <h2 class="hd-card-title flex items-center gap-2 mb-3"><i class="las la-money-bill-wave text-2xl text-[#0b6bff]"></i> Paiements reçus</h2>
+                    <dl class="flex flex-col gap-2 text-[14px]">
+                        <div class="flex justify-between"><dt class="hd-muted">Déjà encaissé</dt><dd class="font-semibold">{{ money( invoiceInfo.paid ) }}</dd></div>
+                        <div class="flex justify-between"><dt class="hd-muted">Reste à payer après modification</dt><dd class="font-semibold" :class="totals.total - invoiceInfo.paid > 0 ? 'text-[#f0600a]' : 'text-[#0e9f6e]'">{{ money( Math.max( 0, totals.total - invoiceInfo.paid ) ) }}</dd></div>
+                        <div v-if="invoiceInfo.paid - totals.total > 0.009" class="rounded-xl bg-[#eef4ff] border border-[#d6e4ff] px-3 py-2 text-[13px] text-[#1b266e]">
+                            <i class="las la-info-circle"></i> Le client a payé {{ money( invoiceInfo.paid - totals.total ) }} de plus que le nouveau total : vous choisirez à l'enregistrement de le rembourser ou de le garder en avoir sur son compte.
+                        </div>
+                    </dl>
+                </div>
+
+                <div v-if="mode === 'invoice' && ! revising" class="hd-card p-6">
                     <h2 class="hd-card-title flex items-center gap-2 mb-1"><i class="las la-money-bill-wave text-2xl text-[#0b6bff]"></i> Encaissement</h2>
                     <p class="hd-card-subtitle mb-4">Facultatif : enregistrez un acompte ou le paiement total maintenant.</p>
                     <div class="grid grid-cols-2 gap-3">
@@ -175,12 +195,16 @@
                         <button type="button" class="hd-btn primary lg w-full" :disabled="saving" @click="save( 'sent' )"><i class="las la-paper-plane"></i> Enregistrer et marquer envoyé</button>
                         <button type="button" class="hd-btn lg w-full" :disabled="saving" @click="save( 'draft' )"><i class="las la-save"></i> Enregistrer en brouillon</button>
                     </template>
-                    <template v-if="mode === 'delivery'">
+                    <template v-if="revising">
+                        <button type="button" class="hd-btn primary lg w-full" :disabled="saving" @click="openRevision"><i class="las la-save"></i> Enregistrer les modifications</button>
+                        <p class="hd-help text-center">Un récapitulatif s'affiche avant d'enregistrer : motif, nouveau total et documents liés.</p>
+                    </template>
+                    <template v-else-if="mode === 'delivery'">
                         <button type="button" class="hd-btn primary lg w-full" :disabled="saving" @click="save( 'validate' )"><i class="las la-check-circle"></i> Valider la livraison</button>
                         <button type="button" class="hd-btn lg w-full" :disabled="saving" @click="save( 'draft' )"><i class="las la-save"></i> Enregistrer en brouillon</button>
                         <p class="hd-help text-center">La validation sort les quantités du stock{{ form.order_id ? ' (déjà sorti par la facture)' : '' }}.</p>
                     </template>
-                    <template v-if="mode === 'invoice'">
+                    <template v-else-if="mode === 'invoice'">
                         <button type="button" class="hd-btn primary lg w-full" :disabled="saving" @click="save( 'issue' )"><i class="las la-file-invoice"></i> Émettre la facture</button>
                         <p class="hd-help text-center">Le stock, le compte client et les paiements sont mis à jour automatiquement.</p>
                     </template>
@@ -188,6 +212,57 @@
                 </div>
             </div>
         </div>
+
+        <hd-modal v-model="revision.open" :title="mode === 'invoice' ? 'Confirmer la modification de la facture' : 'Confirmer la modification du bon de livraison'" icon="la-history" tone="orange" size="md" :persistent="saving">
+            <div v-if="revision.loading" class="py-10"><hd-spinner :size="26" label="Calcul des changements…"></hd-spinner></div>
+            <div v-else class="flex flex-col gap-4 text-[14px]">
+                <template v-if="revision.preview && ( mode === 'invoice' || revision.preview.invoice_update )">
+                    <div v-if="mode === 'delivery'" class="rounded-xl bg-[#fff8eb] border border-[#ffe3b3] px-4 py-3 text-[#7a4a00]">
+                        <i class="las la-file-invoice"></i> La facture <strong>{{ revision.preview.invoice }}</strong> sera mise à jour avec les mêmes quantités et prix.
+                    </div>
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-2">
+                        <dt class="hd-muted">Total {{ mode === 'delivery' ? 'de la facture ' : '' }}avant</dt><dd class="text-right font-semibold">{{ money( revision.preview.total_before ) }}</dd>
+                        <dt class="hd-muted">Nouveau total</dt><dd class="text-right font-bold text-[#0b56f0]">{{ money( revision.preview.total_after ) }}</dd>
+                        <dt class="hd-muted">Déjà encaissé</dt><dd class="text-right">{{ money( revision.preview.paid ) }}</dd>
+                        <dt class="hd-muted">Reste à payer</dt><dd class="text-right font-semibold" :class="revision.preview.due_after > 0 ? 'text-[#f0600a]' : 'text-[#0e9f6e]'">{{ money( revision.preview.due_after ) }}</dd>
+                    </dl>
+                    <div v-if="revision.preview.give_back > 0" class="rounded-xl border border-[#d6e4ff] bg-[#f4f7ff] p-4 flex flex-col gap-3">
+                        <p class="font-semibold hd-navy">Le client a déjà payé {{ money( revision.preview.give_back ) }} de plus que le nouveau total. Que faire de cette somme ?</p>
+                        <label class="flex items-start gap-2 cursor-pointer">
+                            <input type="radio" value="credit" v-model="revision.give_back" class="mt-1" />
+                            <span><strong>Garder en avoir</strong> sur le compte du client<br><span class="hd-muted text-[13px]">Il pourra l'utiliser sur ses prochains achats (mode « compte client »).</span></span>
+                        </label>
+                        <label class="flex items-start gap-2 cursor-pointer">
+                            <input type="radio" value="refund" v-model="revision.give_back" class="mt-1" />
+                            <span><strong>Rembourser</strong> le client maintenant</span>
+                        </label>
+                        <div v-if="revision.give_back === 'refund'" class="pl-6">
+                            <label class="hd-label">Remboursé par</label>
+                            <hd-select v-model="revision.refund_method" :options="refundMethods"></hd-select>
+                        </div>
+                    </div>
+                    <p v-if="mode === 'invoice' && revision.preview.delivery_notes && revision.preview.delivery_notes.length" class="hd-help"><i class="las la-truck"></i> Bons de livraison liés, ajustés automatiquement : {{ revision.preview.delivery_notes.join( ', ' ) }}.</p>
+                </template>
+                <p v-else-if="mode === 'delivery' && revision.preview && revision.preview.invoice" class="hd-help"><i class="las la-file-invoice"></i> La facture {{ revision.preview.invoice }} n'est pas modifiée par ce changement.</p>
+                <div>
+                    <label class="hd-label" for="revision_reason">Motif de la modification <span class="text-[#dc2626]">*</span></label>
+                    <textarea id="revision_reason" rows="3" class="hd-textarea" v-model="revision.reason" placeholder="Ex. : le client a rendu une boîte, erreur de prix, quantité livrée corrigée…"></textarea>
+                    <p class="hd-help mt-1">Conservé dans l'historique du document avec votre nom et la date.</p>
+                </div>
+            </div>
+            <template #footer>
+                <button type="button" class="hd-btn" :disabled="saving" @click="revision.open = false">Annuler</button>
+                <button type="button" class="hd-btn primary" :disabled="saving || revision.loading || revision.reason.trim().length < 3" @click="saveRevision"><i class="las la-check"></i> Confirmer la modification</button>
+            </template>
+        </hd-modal>
+
+        <hd-modal v-model="invoicePrompt.open" title="Facturer ce bon de livraison ?" icon="la-file-invoice" tone="blue" size="sm" persistent>
+            <p class="text-[14px]">Le bon de livraison <strong>{{ invoicePrompt.code }}</strong> est enregistré et n'est pas encore facturé. Voulez-vous créer sa facture maintenant ?</p>
+            <template #footer>
+                <a :href="invoicePrompt.later" class="hd-btn">Plus tard</a>
+                <a :href="invoicePrompt.create" class="hd-btn primary"><i class="las la-file-invoice"></i> Créer la facture</a>
+            </template>
+        </hd-modal>
     </div>
 </template>
 <script lang="ts">
@@ -196,11 +271,12 @@ import HdSelect from './components/HdSelect.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdCustomerPicker from './components/HdCustomerPicker.vue';
 import HdProductPicker from './components/HdProductPicker.vue';
+import HdModal from './components/HdModal.vue';
 import { api, url, money, number, todayIso, addDaysIso, notifyError, notifySuccess, errorMessage } from './shared';
 
 export default {
     name: 'hd-document-editor',
-    components: { HdSelect, HdPageHeader, HdSpinner, HdCustomerPicker, HdProductPicker },
+    components: { HdSelect, HdPageHeader, HdSpinner, HdCustomerPicker, HdProductPicker, HdModal },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         const mode = this.props.mode || 'quote';
@@ -217,6 +293,11 @@ export default {
             tvaRate: 0,
             paymentTypes: [] as any[],
             errors: {} as Record<string, string>,
+            noteStatus: 'draft',
+            linkedInvoice: '',
+            invoiceInfo: null as any,
+            revision: { open: false, loading: false, preview: null as any, reason: '', give_back: 'credit', refund_method: 'cash-payment' },
+            invoicePrompt: { open: false, code: '', create: '', later: '' },
             lines: [] as any[],
             payment: { identifier: 'cash-payment', value: 0, reference: '', bank: '' },
             form: {
@@ -233,6 +314,7 @@ export default {
                 driver_name: '',
                 discount_type: 'percentage',
                 discount_value: 0,
+                shipping: 0,
                 notes: '',
                 terms: '',
             },
@@ -240,12 +322,21 @@ export default {
         };
     },
     computed: {
+        /**
+         * Changing an issued invoice or a validated delivery note (kept in the history with a reason).
+         */
+        revising(): boolean {
+            return !! this.id && ( this.mode === 'invoice' || ( this.mode === 'delivery' && this.noteStatus !== 'draft' ) );
+        },
+        refundMethods() {
+            return this.paymentTypes.filter( type => type.identifier !== 'account-payment' ).map( type => ({ value: type.identifier, label: type.label }) );
+        },
         title() {
             const editing = !! this.id;
             return {
                 quote: editing ? 'Modifier le devis' : 'Nouveau devis',
                 delivery: editing ? 'Modifier le bon de livraison' : 'Nouveau bon de livraison',
-                invoice: 'Nouvelle facture',
+                invoice: editing ? `Modifier la facture ${ this.invoiceInfo?.number || '' }`.trim() : 'Nouvelle facture',
             }[ this.mode ];
         },
         subtitle() {
@@ -265,7 +356,7 @@ export default {
         },
         backUrl() {
             if ( this.id ) {
-                return url( this.mode === 'quote' ? `/dashboard/devis/${this.id}` : `/dashboard/bons-de-livraison/${this.id}` );
+                return url( { quote: `/dashboard/devis/${this.id}`, delivery: `/dashboard/bons-de-livraison/${this.id}`, invoice: `/dashboard/factures/${this.id}` }[ this.mode ] );
             }
             return { quote: url( '/dashboard/devis' ), delivery: url( '/dashboard/bons-de-livraison' ), invoice: url( '/dashboard/factures' ) }[ this.mode ];
         },
@@ -278,7 +369,8 @@ export default {
                     ? Math.min( subtotal, Math.max( 0, Number( this.form.discount_value || 0 ) ) )
                     : this.round( subtotal * Math.min( 100, Math.max( 0, Number( this.form.discount_value || 0 ) ) ) / 100 );
             }
-            const total = this.round( subtotal - discount );
+            const shipping = this.mode === 'invoice' && this.revising ? Math.max( 0, Number( this.form.shipping || 0 ) ) : 0;
+            const total = this.round( subtotal - discount + shipping );
             const withoutTax = this.tvaRate > 0 ? this.round( total / ( 1 + this.tvaRate / 100 ) ) : total;
             return { subtotal, discount, total, withoutTax, tax: this.round( total - withoutTax ) };
         },
@@ -331,10 +423,34 @@ export default {
                 this.lines = quote.items.map( item => ({ ...item }) );
             }
 
+            if ( this.mode === 'invoice' && this.id ) {
+                const invoice = await api( 'get', url( `/api/hdental/invoices/${this.id}` ) );
+                this.invoiceInfo = invoice;
+                this.customer = invoice.customer;
+                this.customerLocked = true;
+                Object.assign( this.form, {
+                    customer_id: invoice.customer.id,
+                    issue_date: invoice.issue_date,
+                    due_date: invoice.due_date || invoice.issue_date,
+                    discount_type: invoice.discount_type === 'flat' ? 'flat' : 'percentage',
+                    discount_value: invoice.discount_type === 'flat' ? invoice.discount : invoice.discount_percentage,
+                    shipping: invoice.shipping || 0,
+                    notes: invoice.notes || '',
+                });
+                this.lines = invoice.items.map( item => ({ ...item }) );
+                this.sourceLabel = `Facture ${invoice.number} du ${invoice.issue_date}`;
+                if ( ! invoice.editable ) {
+                    this.linesLocked = true;
+                    notifyError( { message: 'Cette facture ne peut pas être modifiée (annulée ou avec des produits retournés).' } );
+                }
+            }
+
             if ( this.mode === 'delivery' && this.id ) {
                 const note = await api( 'get', url( `/api/hdental/delivery-notes/${this.id}` ) );
+                this.noteStatus = note.status;
+                this.linkedInvoice = note.invoice?.number || '';
                 this.customer = note.customer;
-                this.customerLocked = !! ( note.quote_id || note.order_id );
+                this.customerLocked = !! ( note.quote_id || note.order_id || note.status !== 'draft' );
                 Object.assign( this.form, {
                     customer_id: note.customer.id,
                     quote_id: note.quote_id,
@@ -379,7 +495,7 @@ export default {
             }
         },
         async loadSourceLines( existing: any[] = [] ) {
-            const params = this.form.quote_id ? `quote_id=${this.form.quote_id}` : `order_id=${this.form.order_id}`;
+            const params = ( this.form.quote_id ? `quote_id=${this.form.quote_id}` : `order_id=${this.form.order_id}` ) + ( this.id ? `&ignore=${this.id}` : '' );
             const source = await api( 'get', url( `/api/hdental/delivery-notes/source-lines?${params}` ) );
             this.sourceLines = true;
             this.customerLocked = true;
@@ -393,7 +509,10 @@ export default {
                 if ( current ) {
                     return { ...item, quantity_delivered: current.quantity_delivered, quantity_remaining: item.quantity_remaining + 0 };
                 }
-                return { ...item };
+                /**
+                 * Editing an existing note: lines it did not deliver start at zero.
+                 */
+                return existing.length ? { ...item, quantity_delivered: 0 } : { ...item };
             });
         },
         onCustomerSelected( customer ) {
@@ -439,7 +558,7 @@ export default {
             if ( this.lines.filter( line => Number( line[ quantityKey ] ) > 0 ).length === 0 ) {
                 this.errors.items = this.mode === 'delivery' ? 'Indiquez au moins une quantité à livrer.' : 'Ajoutez au moins un produit avec une quantité.';
             }
-            if ( this.mode === 'delivery' && this.sourceLines ) {
+            if ( this.mode === 'delivery' && this.sourceLines && ! ( this.revising && this.form.order_id ) ) {
                 const over = this.lines.find( line => Number( line.quantity_delivered ) > Number( line.quantity_remaining ) + 0.00001 );
                 if ( over ) {
                     this.errors.items = `La quantité à livrer de « ${over.name} » dépasse le reste à livrer (${number( over.quantity_remaining, 3 )}).`;
@@ -450,6 +569,101 @@ export default {
                 return false;
             }
             return true;
+        },
+        invoicePayload() {
+            return {
+                issue_date: this.form.issue_date,
+                due_date: this.form.due_date,
+                discount_type: this.form.discount_type,
+                discount_value: this.form.discount_value,
+                shipping: this.form.shipping,
+                notes: this.form.notes,
+                items: this.lines.map( line => ({
+                    order_product_id: line.order_product_id || null,
+                    product_id: line.product_id,
+                    unit_quantity_id: line.unit_quantity_id,
+                    unit_id: line.unit_id,
+                    name: line.name,
+                    quantity: Number( line.quantity || 0 ),
+                    unit_price: Number( line.unit_price || 0 ),
+                    discount_percentage: Number( line.discount_percentage || 0 ),
+                }) ),
+            };
+        },
+        deliveryPayload() {
+            return {
+                ...this.form,
+                items: this.lines.map( line => ({
+                    source_item_id: line.source_item_id || null,
+                    product_id: line.product_id,
+                    unit_quantity_id: line.unit_quantity_id,
+                    unit_id: line.unit_id,
+                    name: line.name,
+                    quantity_ordered: line.quantity_ordered,
+                    quantity_delivered: Number( line.quantity_delivered || 0 ),
+                    unit_price: line.unit_price,
+                    discount_percentage: line.discount_percentage || 0,
+                }) ),
+            };
+        },
+        /**
+         * Shows what the change implies (new total, money to give back, linked documents) and asks for a reason.
+         */
+        async openRevision() {
+            if ( this.saving || ! this.validate() ) {
+                return;
+            }
+            Object.assign( this.revision, { open: true, loading: true, preview: null } );
+            try {
+                this.revision.preview = this.mode === 'invoice'
+                    ? await api( 'post', url( `/api/hdental/invoices/${this.id}/revision-preview` ), this.invoicePayload() )
+                    : await api( 'post', url( `/api/hdental/delivery-notes/${this.id}/revision-preview` ), this.deliveryPayload() );
+                if ( this.refundMethods.length && ! this.refundMethods.find( method => method.value === this.revision.refund_method ) ) {
+                    this.revision.refund_method = this.refundMethods[ 0 ].value;
+                }
+            } catch ( error ) {
+                this.revision.open = false;
+                notifyError( { message: errorMessage( error ) } );
+            } finally {
+                this.revision.loading = false;
+            }
+        },
+        async saveRevision() {
+            if ( this.saving ) {
+                return;
+            }
+            this.saving = true;
+            const preview = this.revision.preview || {};
+            const extra = {
+                reason: this.revision.reason.trim(),
+                give_back: preview.give_back > 0 ? this.revision.give_back : null,
+                refund_method: this.revision.give_back === 'refund' ? this.revision.refund_method : null,
+            };
+            try {
+                if ( this.mode === 'invoice' ) {
+                    const result = await api( 'put', url( `/api/hdental/invoices/${this.id}` ), { ...this.invoicePayload(), ...extra } );
+                    notifySuccess( result.message );
+                    window.location.href = url( `/dashboard/factures/${this.id}` );
+                    return;
+                }
+                const result = await api( 'put', url( `/api/hdental/delivery-notes/${this.id}` ), { ...this.deliveryPayload(), ...extra, update_invoice: !! preview.invoice_update } );
+                notifySuccess( result.message );
+                this.revision.open = false;
+                if ( result.data.can_invoice ) {
+                    Object.assign( this.invoicePrompt, {
+                        open: true,
+                        code: result.data.code,
+                        create: url( `/dashboard/factures/nouvelle?delivery_note_ids=${this.id}` ),
+                        later: url( `/dashboard/bons-de-livraison/${this.id}` ),
+                    });
+                    this.saving = false;
+                    return;
+                }
+                window.location.href = url( `/dashboard/bons-de-livraison/${this.id}` );
+            } catch ( error ) {
+                notifyError( { message: errorMessage( error ) } );
+                this.saving = false;
+            }
         },
         async save( action: string ) {
             if ( this.saving || ! this.validate() ) {

@@ -62,8 +62,9 @@ class ProductsController extends DashboardController
             'unit_group_id' => 'required|integer',
             'units' => 'required|array|min:1',
             'units.*.unit_id' => 'required|integer',
-            'units.*.sale_price' => 'required|numeric|min:0',
-            'units.*.wholesale_price' => 'nullable|numeric|min:0',
+            'units.*.wholesale_price' => 'required_without:units.*.sale_price|nullable|numeric|min:0',
+            'units.*.sale_price' => 'nullable|numeric|min:0',
+            'units.*.retail_price' => 'nullable|numeric|min:0',
             'units.*.cost' => 'nullable|numeric|min:0',
             'units.*.low_quantity' => 'nullable|numeric|min:0',
             'images' => 'nullable|array|max:8',
@@ -78,7 +79,7 @@ class ProductsController extends DashboardController
             'category_id.exists' => __( 'La catégorie choisie n\'existe plus.' ),
             'unit_group_id.required' => __( 'Choisissez un groupe d\'unités.' ),
             'units.required' => __( 'Ajoutez au moins une unité de vente.' ),
-            'units.*.sale_price.required' => __( 'Le prix de vente est obligatoire.' ),
+            'units.*.wholesale_price.required_without' => __( 'Le prix de gros (prix comptoir) est obligatoire.' ),
         ] );
     }
 
@@ -112,6 +113,14 @@ class ProductsController extends DashboardController
         }
 
         $catalog = app( WebCatalogService::class );
+
+        /**
+         * The editor shows both prices: publishing from it confirms the online price.
+         */
+        if ( ! empty( $data[ 'web' ][ 'published' ] ) ) {
+            $data[ 'web' ][ 'retail_confirmed' ] = true;
+        }
+
         $listing = $catalog->save( $product, $data[ 'web' ] );
 
         if ( ( $listing->published || $listing->pushed_at ) && app( WebShopService::class )->isConfigured() ) {

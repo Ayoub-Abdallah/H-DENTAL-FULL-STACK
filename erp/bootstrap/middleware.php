@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ApplySessionPreferencesMiddleware;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\CheckApplicationHealthMiddleware;
 use App\Http\Middleware\CheckMigrationStatus;
@@ -68,6 +69,7 @@ $middleware->group( 'web', [
     EncryptCookies::class,
     KillSessionIfNotInstalledMiddleware::class,
     AddQueuedCookiesToResponse::class,
+    ApplySessionPreferencesMiddleware::class,
     StartSession::class,
     AuthenticateSession::class,
     ShareErrorsFromSession::class,
@@ -79,6 +81,7 @@ $middleware->group( 'web', [
  * We'll now register the api middleware group
  */
 $middleware->group( 'api', [
+    ApplySessionPreferencesMiddleware::class,
     EnsureFrontendRequestsAreStateful::class,
     LoadLangMiddleware::class,
     ThrottleMiddelware::class . ':80,1',

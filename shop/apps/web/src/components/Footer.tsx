@@ -36,8 +36,8 @@ export function Footer() {
           <div className="flex items-center gap-8 lg:ms-auto">
             <MobileLangs />
             <div className="flex items-center gap-4">
-              {socials.map(({ href, label, Icon }) => (
-                <a key={label} href={href || '#'} target="_blank" rel="noreferrer" aria-label={label} className="text-navy-900 transition hover:text-primary-600">
+              {socials.filter(({ href }) => !!href).map(({ href, label, Icon }) => (
+                <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} className="text-navy-900 transition hover:text-primary-600">
                   <Icon className="size-[19px]" />
                 </a>
               ))}

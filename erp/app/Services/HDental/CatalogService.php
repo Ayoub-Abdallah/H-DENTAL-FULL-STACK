@@ -48,7 +48,27 @@ class CatalogService
     }
 
     /**
+     * Price at the counter (POS, quotes, delivery notes, invoices): the wholesale price, or the retail
+     * price when no wholesale price is set.
+     */
+    public function counterPrice( ProductUnitQuantity $unitQuantity ): float
+    {
+        $wholesale = (float) ( $unitQuantity->wholesale_price_gross ?: $unitQuantity->wholesale_price );
+
+        return $wholesale > 0 ? $wholesale : (float) $unitQuantity->sale_price;
+    }
+
+    /**
+     * Price on the online shop.
+     */
+    public function retailPrice( ProductUnitQuantity $unitQuantity ): float
+    {
+        return (float) $unitQuantity->sale_price;
+    }
+
+    /**
      * One entry per sellable unit of the product.
+     * sale_price is the price used at the counter (wholesale); retail_price the online price.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -66,7 +86,9 @@ class CatalogService
                 'barcode' => $product->barcode,
                 'category' => $product->category->name ?? null,
                 'brand' => $product->brand->name ?? null,
-                'sale_price' => (float) $unitQuantity->sale_price,
+                'sale_price' => $this->counterPrice( $unitQuantity ),
+                'wholesale_price' => $this->counterPrice( $unitQuantity ),
+                'retail_price' => $this->retailPrice( $unitQuantity ),
                 'cost' => (float) $unitQuantity->cogs,
                 'stock' => (float) $unitQuantity->quantity,
                 'low_quantity' => (float) $unitQuantity->low_quantity,
@@ -111,7 +133,7 @@ class CatalogService
                 'name' => trim( (string) ( $line[ 'name' ] ?? '' ) ) ?: $product->name,
                 'sku' => $product->sku,
                 'quantity' => $quantity,
-                'unit_price' => (float) ( $line[ 'unit_price' ] ?? $unitQuantity->sale_price ),
+                'unit_price' => (float) ( $line[ 'unit_price' ] ?? $this->counterPrice( $unitQuantity ) ),
                 'discount_percentage' => (float) ( $line[ 'discount_percentage' ] ?? 0 ),
                 'stock_management' => $product->stock_management === Product::STOCK_MANAGEMENT_ENABLED,
             ];

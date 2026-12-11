@@ -2,23 +2,31 @@ import { Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Put, UseGuards 
 import { AuthGuard, CurrentUser } from '../../common/auth/guards.js';
 import type { AuthUser } from '../../common/auth/jwt.service.js';
 import { DbService } from '../../common/db.service.js';
-import { mapProduct } from '../../common/mappers.js';
+import { mapProduct, withoutOrderPrices, withoutPrice } from '../../common/mappers.js';
+import { SettingsService } from '../../common/settings.service.js';
 import { PRODUCT_SELECT } from '../catalog/catalog.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 
 @Controller('me')
 @UseGuards(AuthGuard)
 export class AccountController {
-  constructor(private readonly orders: OrdersService, private readonly db: DbService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly db: DbService,
+    private readonly settings: SettingsService,
+  ) {}
 
   @Get('orders')
-  myOrders(@CurrentUser() user: AuthUser) {
-    return this.orders.forUser(user.id);
+  async myOrders(@CurrentUser() user: AuthUser) {
+    const orders = await this.orders.forUser(user.id);
+    if (await this.settings.showPrices()) return orders;
+    return (orders as Record<string, any>[]).map(withoutOrderPrices);
   }
 
   @Get('orders/:number')
-  myOrder(@CurrentUser() user: AuthUser, @Param('number') number: string) {
-    return this.orders.byNumber(number, { userId: user.id });
+  async myOrder(@CurrentUser() user: AuthUser, @Param('number') number: string) {
+    const order = await this.orders.byNumber(number, { userId: user.id });
+    return (await this.settings.showPrices()) ? order : withoutOrderPrices(order);
   }
 
   @Get('wishlist')
@@ -27,7 +35,8 @@ export class AccountController {
       `${PRODUCT_SELECT} JOIN wishlist w ON w.product_id = p.id WHERE w.user_id = ? AND p.is_active = 1 ORDER BY w.created_at DESC`,
       [user.id],
     );
-    return rows.map((r) => mapProduct(r));
+    const products = rows.map((r) => mapProduct(r));
+    return (await this.settings.showPrices()) ? products : products.map(withoutPrice);
   }
 
   @Put('wishlist/:productId')

@@ -28,6 +28,7 @@ Route::middleware( [ NsRestrictMiddleware::arguments( 'hdental.read.invoices' ) 
     Route::get( '/factures', [ PagesController::class, 'invoices' ] )->name( ns()->routeName( 'hd.invoices' ) );
     Route::get( '/factures/nouvelle', [ PagesController::class, 'createInvoice' ] )->name( ns()->routeName( 'hd.invoices.create' ) )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
     Route::get( '/factures/{order}', [ PagesController::class, 'showInvoice' ] )->whereNumber( 'order' )->name( ns()->routeName( 'hd.invoices.show' ) );
+    Route::get( '/factures/{order}/modifier', [ PagesController::class, 'editInvoice' ] )->whereNumber( 'order' )->name( ns()->routeName( 'hd.invoices.edit' ) )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.invoices' ) );
     Route::get( '/paiements', [ PagesController::class, 'payments' ] )->name( ns()->routeName( 'hd.payments' ) );
     Route::get( '/documents/facture/{order}', [ DocumentsController::class, 'invoice' ] )->name( ns()->routeName( 'hd.documents.invoice' ) );
     Route::get( '/documents/recu/{payment}', [ DocumentsController::class, 'receipt' ] )->name( ns()->routeName( 'hd.documents.receipt' ) );
@@ -40,6 +41,14 @@ Route::get( '/rapports/ventes', [ PagesController::class, 'salesReport' ] )
 Route::get( '/parametres/utilisateurs', [ PagesController::class, 'staff' ] )
     ->middleware( NsRestrictMiddleware::arguments( 'read.users' ) )
     ->name( ns()->routeName( 'hd.settings.users' ) );
+
+Route::get( '/parametres/acces', [ PagesController::class, 'access' ] )
+    ->middleware( NsRestrictMiddleware::arguments( 'manage.options' ) )
+    ->name( ns()->routeName( 'hd.settings.access' ) );
+
+Route::get( '/parametres/roles', [ PagesController::class, 'roles' ] )
+    ->middleware( NsRestrictMiddleware::arguments( 'read.roles' ) )
+    ->name( ns()->routeName( 'hd.settings.roles' ) );
 
 Route::get( '/ventes', [ PagesController::class, 'sales' ] )
     ->middleware( NsRestrictMiddleware::arguments( 'hdental.read.sales' ) )

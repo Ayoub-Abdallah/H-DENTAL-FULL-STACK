@@ -52,6 +52,9 @@
 @if( $quote->terms )
 <div class="notes"><strong>Conditions :</strong> {!! nl2br( e( $quote->terms ) ) !!}</div>
 @endif
+@if( ( $documentTitle ?? '' ) === 'FACTURE PROFORMA' && ( $proformaTerms = app( \App\Services\HDental\CompanyService::class )->get( 'hd_proforma_terms' ) ) )
+<div class="notes">{!! nl2br( e( $proformaTerms ) ) !!}</div>
+@endif
 
 <table class="signatures">
     <tr>

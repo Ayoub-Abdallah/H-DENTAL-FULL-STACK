@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard\HDental;
 
 use App\Http\Controllers\DashboardController;
 use App\Models\HDental\DeliveryNote;
+use App\Models\HDental\DocumentRevision;
 use App\Models\HDental\Invoice;
 use App\Models\HDental\Quote;
 use App\Models\Order;
@@ -103,6 +104,26 @@ class DeliveryNotesController extends DashboardController
             'driver_name' => $deliveryNote->driver_name,
             'notes' => $deliveryNote->notes,
             'author' => $deliveryNote->author->username ?? null,
+            'can_invoice' => $this->deliveries->canBeInvoiced( $deliveryNote ),
+            'editable' => $deliveryNote->status !== DeliveryNote::STATUS_CANCELLED,
+            'can_edit' => $deliveryNote->status === DeliveryNote::STATUS_DRAFT
+                ? ns()->allowedTo( 'hdental.create.delivery-notes' )
+                : ns()->allowedTo( 'hdental.update.delivery-notes' ),
+            'revisions' => DocumentRevision::with( 'author' )
+                ->where( 'document_type', DocumentRevision::TYPE_DELIVERY_NOTE )
+                ->where( 'document_id', $deliveryNote->id )
+                ->orderByDesc( 'id' )
+                ->get()
+                ->map( fn( DocumentRevision $revision ) => [
+                    'id' => $revision->id,
+                    'revision' => $revision->revision,
+                    'reason' => $revision->reason,
+                    'author' => $revision->author->username ?? null,
+                    'date' => optional( $revision->created_at )->toDateTimeString(),
+                    'total_before' => $revision->total_before,
+                    'total_after' => $revision->total_after,
+                    'linked' => $revision->linked ?? [],
+                ] ),
             'validated_at' => optional( $deliveryNote->validated_at )->toDateTimeString(),
             'created_at' => optional( $deliveryNote->created_at )->toDateTimeString(),
             'items' => $deliveryNote->items->map( fn( $item ) => [
@@ -138,7 +159,7 @@ class DeliveryNotesController extends DashboardController
             'customer' => $customer ? [ 'id' => $customer->id, 'name' => $this->catalog->customerName( $customer ) ] : null,
             'quote' => $quote ? [ 'id' => $quote->id, 'code' => $quote->code ] : null,
             'order' => $order ? [ 'id' => $order->id, 'code' => Invoice::where( 'order_id', $order->id )->value( 'number' ) ?? $order->code ] : null,
-            'items' => $this->deliveries->linesForSource( $quote, $order ),
+            'items' => $this->deliveries->linesForSource( $quote, $order, $request->query( 'ignore' ) ? (int) $request->query( 'ignore' ) : null ),
         ];
     }
 
@@ -152,10 +173,56 @@ class DeliveryNotesController extends DashboardController
 
     public function update( Request $request, DeliveryNote $deliveryNote )
     {
-        $this->validateNote( $request );
-        $note = $this->deliveries->save( $request->all(), $deliveryNote );
+        if ( $deliveryNote->status === DeliveryNote::STATUS_DRAFT ) {
+            $this->validateNote( $request );
+            $note = $this->deliveries->save( $request->all(), $deliveryNote );
 
-        return $this->success( sprintf( __( 'Bon de livraison %s mis à jour.' ), $note->code ), [ 'id' => $note->id, 'code' => $note->code ] );
+            return $this->success( sprintf( __( 'Bon de livraison %s mis à jour.' ), $note->code ), [ 'id' => $note->id, 'code' => $note->code ] );
+        }
+
+        /**
+         * A validated note: changing it is a revision (reason kept, stock and invoice follow).
+         */
+        ns()->restrict( 'hdental.update.delivery-notes', __( 'Vous n\'avez pas le droit de modifier un bon de livraison validé.' ) );
+
+        if ( $request->boolean( 'update_invoice' ) ) {
+            ns()->restrict( 'hdental.update.invoices', __( 'Vous n\'avez pas le droit de modifier la facture liée à ce bon de livraison.' ) );
+        }
+
+        $request->validate( [
+            'delivery_date' => 'nullable|date',
+            'items' => 'required|array|min:1',
+            'items.*.quantity_delivered' => 'required|numeric|min:0',
+            'reason' => 'required|string|min:3|max:500',
+            'give_back' => 'nullable|in:refund,credit',
+        ], [
+            'items.required' => __( 'Ajoutez au moins un produit.' ),
+            'reason.required' => __( 'Indiquez le motif de la modification.' ),
+            'reason.min' => __( 'Indiquez le motif de la modification.' ),
+        ] );
+
+        $note = $this->deliveries->revise( $deliveryNote, $request->all() );
+        $invoiceNumber = $note->invoiced_order_id || $note->order_id ? Invoice::where( 'order_id', $note->invoiced_order_id ?: $note->order_id )->value( 'number' ) : null;
+
+        return $this->success(
+            $request->boolean( 'update_invoice' ) && $invoiceNumber
+                ? sprintf( __( 'Bon de livraison %s modifié, facture %s mise à jour.' ), $note->code, $invoiceNumber )
+                : sprintf( __( 'Bon de livraison %s modifié.' ), $note->code ),
+            [ 'id' => $note->id, 'code' => $note->code, 'can_invoice' => $this->deliveries->canBeInvoiced( $note ) ]
+        );
+    }
+
+    /**
+     * What saving changes to a validated note implies (invoice to update, money to give back).
+     */
+    public function revisionPreview( Request $request, DeliveryNote $deliveryNote )
+    {
+        $request->validate( [
+            'items' => 'required|array|min:1',
+            'items.*.quantity_delivered' => 'required|numeric|min:0',
+        ] );
+
+        return $this->deliveries->previewRevision( $deliveryNote, $request->all() );
     }
 
     protected function validateNote( Request $request ): void

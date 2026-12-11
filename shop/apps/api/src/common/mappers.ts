@@ -39,6 +39,23 @@ export function mapBrand(r: Record<string, any>) {
   };
 }
 
+/** Product as shown to visitors when the shop hides prices ("prix sur demande"). */
+export function withoutPrice<T extends { price: unknown; compareAtPrice?: unknown }>(product: T): T {
+  return { ...product, price: null, compareAtPrice: null, priceHidden: true };
+}
+
+/** Order as shown to the customer when the shop hides prices: quantities only, amounts confirmed by the team. */
+export function withoutOrderPrices<T extends Record<string, any>>(order: T): T {
+  return {
+    ...order,
+    subtotal: null,
+    shippingFee: null,
+    total: null,
+    pricesHidden: true,
+    items: Array.isArray(order.items) ? order.items.map((item: Record<string, any>) => ({ ...item, unitPrice: null, lineTotal: null })) : order.items,
+  };
+}
+
 export function mapProduct(r: Record<string, any>, images: string[] = []) {
   let specs: unknown = [];
   try {

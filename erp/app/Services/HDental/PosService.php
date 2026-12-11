@@ -69,7 +69,8 @@ class PosService
                      * Without the permission, the price always comes from the catalogue.
                      */
                     if ( ! $canEditPrice && $resolved[ 'product_id' ] ) {
-                        $resolved[ 'unit_price' ] = (float) ProductUnitQuantity::find( $resolved[ 'unit_quantity_id' ] )?->sale_price;
+                        $unitQuantity = ProductUnitQuantity::find( $resolved[ 'unit_quantity_id' ] );
+                        $resolved[ 'unit_price' ] = $unitQuantity ? $this->catalog->counterPrice( $unitQuantity ) : 0.0;
                     }
 
                     if ( $resolved[ 'unit_price' ] < 0 ) {

@@ -150,7 +150,14 @@ class WebOrdersController extends DashboardController
             'url' => 'nullable|url|max:255',
             'api_key' => 'nullable|string|min:24|max:200',
             'push_stock' => 'nullable|boolean',
+            'show_prices' => 'nullable|boolean',
+            'facebook_url' => [ 'nullable', 'string', 'max:300', 'regex:/^https:\/\//' ],
+            'instagram_url' => [ 'nullable', 'string', 'max:300', 'regex:/^https:\/\//' ],
+            'youtube_url' => [ 'nullable', 'string', 'max:300', 'regex:/^https:\/\//' ],
         ], [
+            'facebook_url.regex' => __( 'Lien Facebook invalide : il doit commencer par https://' ),
+            'instagram_url.regex' => __( 'Lien Instagram invalide : il doit commencer par https://' ),
+            'youtube_url.regex' => __( 'Lien YouTube invalide : il doit commencer par https://' ),
             'url.url' => __( 'Adresse de la boutique invalide (ex. https://hdentalproducts.dz).' ),
             'api_key.min' => __( 'La clé d\'intégration doit faire au moins 24 caractères.' ),
         ] );
@@ -161,7 +168,18 @@ class WebOrdersController extends DashboardController
 
         $this->webShop->saveSettings( $data );
 
-        return $this->success( __( 'Connexion à la boutique enregistrée.' ), $this->webShop->settings() );
+        /**
+         * Prices shown or not, contact details and social links go to the shop right away.
+         */
+        if ( $this->webShop->isConfigured() ) {
+            try {
+                $this->webShop->pushShopSettings( true );
+            } catch ( \Throwable $exception ) {
+                return $this->success( sprintf( __( 'Paramètres enregistrés dans le POS, mais pas encore sur la boutique : %s' ), $this->webShop->explain( $exception ) ), $this->webShop->settings() );
+            }
+        }
+
+        return $this->success( __( 'Paramètres de la boutique enregistrés.' ), $this->webShop->settings() );
     }
 
     public function test()

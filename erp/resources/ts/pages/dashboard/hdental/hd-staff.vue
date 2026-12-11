@@ -2,7 +2,7 @@
     <div>
         <hd-page-header title="Utilisateurs" subtitle="Comptes de connexion de l'équipe : administrateurs et vendeurs." :breadcrumb="[ { label: 'Paramètres', url: url( '/dashboard/parametres' ) }, { label: 'Utilisateurs' } ]">
             <template #actions>
-                <a :href="url( '/dashboard/users/roles' )" class="hd-btn"><i class="las la-key"></i> Rôles & permissions</a>
+                <a :href="url( '/dashboard/parametres/roles' )" class="hd-btn"><i class="las la-key"></i> Rôles & permissions</a>
                 <button type="button" class="hd-btn primary" @click="edit( null )"><i class="las la-user-plus"></i> Nouvel utilisateur</button>
             </template>
         </hd-page-header>
@@ -50,8 +50,8 @@
                     </div>
                     <p v-if="errors.role_id" class="hd-error">{{ errors.role_id }}</p>
                 </div>
-                <div><label class="hd-label" for="st_pass">{{ form.id ? 'Nouveau mot de passe' : 'Mot de passe' }} <span v-if="! form.id" class="hd-required">*</span></label><input id="st_pass" type="password" class="hd-input" :class="{ invalid: errors.password }" v-model="form.password" autocomplete="new-password" :placeholder="form.id ? 'Laisser vide pour ne pas changer' : '8 caractères minimum'" /><p v-if="errors.password" class="hd-error">{{ errors.password }}</p></div>
-                <div><label class="hd-label" for="st_pass2">Confirmation</label><input id="st_pass2" type="password" class="hd-input" v-model="form.password_confirmation" autocomplete="new-password" /></div>
+                <div><label class="hd-label" for="st_pass">{{ form.id ? 'Nouveau mot de passe' : 'Mot de passe' }} <span v-if="! form.id" class="hd-required">*</span></label><hd-password-input id="st_pass" :class="{ invalid: errors.password }" v-model="form.password" autocomplete="new-password" :placeholder="form.id ? 'Laisser vide pour ne pas changer' : '8 caractères minimum'"></hd-password-input><p v-if="errors.password" class="hd-error">{{ errors.password }}</p></div>
+                <div><label class="hd-label" for="st_pass2">Confirmation</label><hd-password-input id="st_pass2" v-model="form.password_confirmation" autocomplete="new-password"></hd-password-input></div>
             </div>
             <template #footer>
                 <button type="button" class="hd-btn" @click="open = false">Annuler</button>
@@ -61,6 +61,7 @@
     </div>
 </template>
 <script lang="ts">
+import HdPasswordInput from './components/HdPasswordInput.vue';
 import HdPageHeader from './components/HdPageHeader.vue';
 import HdModal from './components/HdModal.vue';
 import HdActionMenu from './components/HdActionMenu.vue';
@@ -70,7 +71,7 @@ const blank = () => ({ id: null, username: '', email: '', first_name: '', last_n
 
 export default {
     name: 'hd-staff',
-    components: { HdPageHeader, HdModal, HdActionMenu },
+    components: { HdPageHeader, HdModal, HdActionMenu, HdPasswordInput },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         return { users: [] as any[], roles: [] as any[], loading: true, open: false, saving: false, form: blank() as any, errors: {} as Record<string, string> };

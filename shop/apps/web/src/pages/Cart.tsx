@@ -8,11 +8,19 @@ import { useCart } from '@/store/cart';
 import { Arrow, Breadcrumbs, EmptyState, PageHeader, Price, QuantityInput, Spinner, useTitle } from '@/components/ui';
 import { ProductPlaceholder } from '@/components/Logo';
 
+/** Shown in the cart and at checkout when the shop hides its prices. */
+export function PricesOnRequestNote() {
+  const { t } = useI18n();
+  const { data: s } = useSettings();
+  if (s?.show_prices !== '0') return null;
+  return <p className="rounded-2xl border border-primary-100 bg-primary-50/60 p-4 text-sm font-medium text-navy-800">{t('price.confirmedByTeam')}</p>;
+}
+
 export function FreeShippingBar({ subtotal }: { subtotal: number }) {
   const { t, lang } = useI18n();
   const { data: s } = useSettings();
   const threshold = Number(s?.free_shipping_threshold ?? 0);
-  if (!threshold) return null;
+  if (!threshold || s?.show_prices === '0') return null;
   const left = Math.max(threshold - subtotal, 0);
   const pct = Math.min((subtotal / threshold) * 100, 100);
   return (
@@ -114,6 +122,7 @@ export default function Cart() {
             </dl>
             <div className="mt-5">
               <FreeShippingBar subtotal={quote?.subtotal ?? cart.subtotal} />
+              <PricesOnRequestNote />
             </div>
             <Link to="/commande" className="btn-primary mt-5 w-full">
               {t('cart.checkout')}

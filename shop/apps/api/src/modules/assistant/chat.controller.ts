@@ -65,7 +65,9 @@ export class ChatController {
   }
 
   private async limit(key: string, max: number, windowSeconds: number) {
-    if ((await this.limits.count(key, windowSeconds)) >= max) {
+    // Local end-to-end tests send many messages from one address in a few seconds.
+    const allowed = max * Math.max(1, Number(env.CHAT_RATE_MULTIPLIER) || 1);
+    if ((await this.limits.count(key, windowSeconds)) >= allowed) {
       throw new HttpException({ code: 'TOO_MANY_MESSAGES', message: 'Trop de messages, patientez quelques secondes.' }, HttpStatus.TOO_MANY_REQUESTS);
     }
     await this.limits.hit(key);

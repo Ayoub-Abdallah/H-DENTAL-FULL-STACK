@@ -58,7 +58,7 @@
 <div class="notes"><strong>Observations :</strong> {!! nl2br( e( $note->notes ) ) !!}</div>
 @endif
 
-<div class="notes">Livraison <strong>{{ $isPartial ? 'partielle' : 'totale' }}</strong>. Le client reconnaît avoir reçu la marchandise ci-dessus en bon état, sauf réserves mentionnées ci-dessous.</div>
+<div class="notes">Livraison <strong>{{ $isPartial ? 'partielle' : 'totale' }}</strong>. {{ app( \App\Services\HDental\CompanyService::class )->get( 'hd_delivery_terms' ) }}</div>
 
 <table class="signatures">
     <tr>

@@ -42,6 +42,8 @@ export class TurnContext {
   usedArticles = new Set<number>();
   /** Earlier customer messages (oldest first), to follow the customer's writing habits. */
   previousCustomerMessages: string[] = [];
+  /** The message being answered. */
+  currentMessage = '';
   constructor(
     public conversation: Conversation,
     public config: AssistantConfig,
@@ -64,6 +66,50 @@ const STOP_WORDS = new Set([
   'واش', 'كاين', 'كاينة', 'شحال', 'عندكم', 'نحب', 'بغيت', 'السلام', 'عليكم', 'سلام', 'مرحبا', 'خويا', 'ممكن', 'من', 'فضلك', 'تاع', 'ديال',
   'هل', 'لديكم', 'يوجد', 'كم', 'سعر', 'ثمن', 'بزاف', 'صحا', 'يعطيك',
 ]);
+
+const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
+
+/** Arabic-Indic digits (٠١٢…) as ASCII digits. */
+function asciiDigits(text: string): string {
+  return text.replace(ARABIC_DIGITS, (d) => String((d.charCodeAt(0) - (d >= '۰' ? 0x06f0 : 0x0660)) % 10));
+}
+
+/** A phone number in local Algerian form (0XXXXXXXXX), whatever way it was written (+213, spaces, dots…). */
+export function localPhone(text: string): string {
+  const digits = asciiDigits(String(text ?? '')).replace(/\D/g, '');
+  if (digits.startsWith('00213')) return `0${digits.slice(5)}`;
+  if (digits.startsWith('213') && digits.length >= 11) return `0${digits.slice(3)}`;
+  return digits;
+}
+
+/** A real-looking Algerian number: mobile 05/06/07 + 8 digits or landline, not 0555555555 or 0123456789. */
+export function isPlausiblePhone(local: string): boolean {
+  if (!/^0[5-7]\d{8}$/.test(local) && !/^0[1-4]\d{7,8}$/.test(local)) return false;
+  const rest = local.slice(2);
+  if (/^(\d)\1+$/.test(rest)) return false;
+  if ('0123456789012'.includes(local.slice(1)) || '9876543210987'.includes(local.slice(1))) return false;
+  return true;
+}
+
+/** Phone numbers the customer wrote in the conversation (local form). */
+export function phonesWritten(messages: string[]): Set<string> {
+  const found = new Set<string>();
+  for (const message of messages) {
+    for (const match of asciiDigits(message).matchAll(/(?:\+|00)?\d[\d\s.\-()/]{6,22}\d/g)) {
+      const local = localPhone(match[0]);
+      if (local.length >= 9) found.add(local);
+    }
+  }
+  return found;
+}
+
+/** True when one word (3+ letters) of the value appears in what the customer wrote. */
+export function writtenByCustomer(value: string, messages: string[]): boolean {
+  const words = fold(value).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !['docteur', 'cabinet', 'clinique', 'rue', 'cite', 'wilaya'].includes(w));
+  if (!words.length) return true;
+  const written = fold(messages.join(' '));
+  return words.some((w) => written.includes(w));
+}
 
 /** Lower case without accents ("Anesthésie" → "anesthesie"). */
 export function fold(text: string): string {
@@ -423,8 +469,9 @@ export class AssistantToolsService {
     const { lines, missing } = await this.resolveItems(args.items as unknown[]);
     if (!lines.length) return { created: false, error: 'Aucun produit valide. Vérifie les références avec search_products.', unknown_references: missing };
 
-    const phone = String(args.phone ?? '').trim();
-    if (phone.replace(/\D/g, '').length < 9) return { created: false, error: 'Numéro de téléphone invalide : redemande-le au client.' };
+    const detailsError = this.customerDetailsError(ctx, args, true);
+    if (detailsError) return { created: false, error: detailsError };
+    const phone = localPhone(String(args.phone ?? ''));
 
     const locale = ['fr', 'ar', 'en'].includes(ctx.conversation.language ?? '') ? (ctx.conversation.language as 'fr' | 'ar' | 'en') : 'fr';
     const parsed = checkoutSchema.safeParse({
@@ -469,12 +516,51 @@ export class AssistantToolsService {
     return {
       created: true,
       number: order.number,
-      subtotal_da: order.subtotal,
-      shipping_da: order.shippingFee,
-      total_da: order.total,
+      ...(ctx.config.show_prices ? { subtotal_da: order.subtotal, shipping_da: order.shippingFee, total_da: order.total } : { prices: 'communiqués par l\'équipe' }),
       unknown_references: missing,
       next_step: 'Annonce le numéro au client et précise qu\'un conseiller le rappelle pour confirmer la livraison.',
     };
+  }
+
+  /**
+   * The order details must come from the customer, never from the model: the phone number has to be written
+   * in the conversation (or known from WhatsApp), the name and the address too. Returns what to ask for.
+   */
+  customerDetailsError(ctx: TurnContext, args: Record<string, any>, creating: boolean): string | null {
+    const written = [...ctx.previousCustomerMessages, ctx.currentMessage].filter(Boolean);
+    const arabicScript = written.some((m) => /\p{Script=Arabic}/u.test(m));
+    const phoneArg = String(args.phone ?? '').trim();
+
+    if (creating || phoneArg) {
+      const phone = localPhone(phoneArg);
+      const known = phonesWritten(written);
+      // WhatsApp gives the real number; on the site it is known only once the customer gave it for an order.
+      if (ctx.conversation.contact_phone) known.add(localPhone(ctx.conversation.contact_phone));
+
+      if (!phone) {
+        return "Le client n'a pas encore donné son numéro de téléphone : demande-le-lui avant d'enregistrer la commande. N'invente jamais de numéro.";
+      }
+      if (!known.has(phone)) {
+        return "Ce numéro n'a pas été écrit par le client dans cette conversation : demande-lui son numéro de téléphone. N'invente jamais de numéro et ne prétends pas le connaître.";
+      }
+      if (!isPlausiblePhone(phone)) {
+        return 'Le numéro donné ne ressemble pas à un numéro algérien valide (ex. 05 55 12 34 56) : redemande-le au client.';
+      }
+    }
+
+    const name = String(args.customer_name ?? '').trim();
+    if (creating && !name) return "Demande au client son nom (ou celui du cabinet) avant d'enregistrer la commande.";
+    if (name && !arabicScript && ctx.conversation.contact_name !== name && !writtenByCustomer(name, written)) {
+      return "Ce nom n'a pas été donné par le client dans la conversation : demande-lui son nom. N'invente jamais d'information.";
+    }
+
+    const address = String(args.address ?? '').trim();
+    if (creating && (!address || !String(args.wilaya ?? '').trim())) return "Demande au client sa wilaya et son adresse de livraison avant d'enregistrer la commande.";
+    if (address && !arabicScript && !writtenByCustomer(address, written)) {
+      return "Cette adresse n'a pas été donnée par le client : demande-lui son adresse de livraison. N'invente jamais d'information.";
+    }
+
+    return null;
   }
 
   async updateOrderRequest(ctx: TurnContext, args: Record<string, any>) {
@@ -492,10 +578,11 @@ export class AssistantToolsService {
     const changes: string[] = [];
     const sets: string[] = [];
     const params: (string | number | null)[] = [];
+    const detailsError = this.customerDetailsError(ctx, args, false);
+    if (detailsError) return { updated: false, error: detailsError };
     if (args.phone && String(args.phone).trim()) {
-      if (String(args.phone).replace(/\D/g, '').length < 9) return { updated: false, error: 'Numéro de téléphone invalide : redemande-le au client.' };
       sets.push('phone = ?');
-      params.push(String(args.phone).trim().slice(0, 20));
+      params.push(localPhone(String(args.phone)));
       changes.push('téléphone');
     }
     const fields: [string, string, number, string][] = [

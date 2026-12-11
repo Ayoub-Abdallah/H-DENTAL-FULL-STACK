@@ -291,6 +291,9 @@ class Services {
       // Any PC of the shop network opening http://<this-pc>:8900 stays signed in.
       SANCTUM_STATEFUL_DOMAINS: `localhost,localhost:${HTTP_PORT},127.0.0.1,127.0.0.1:${HTTP_PORT},*:${HTTP_PORT}`,
       TELESCOPE_ENABLED: 'false',
+      // Paramètres › Connexion & réseau shows the addresses of this PC and the firewall state.
+      HDENTAL_DESKTOP: 'true',
+      HDENTAL_HTTP_PORT: String(HTTP_PORT),
     });
     delete values.HDENTAL_ADMIN_PASSWORD;
     if (!values.APP_KEY) values.APP_KEY = `base64:${crypto.randomBytes(32).toString('base64')}`;
@@ -357,6 +360,8 @@ class Services {
     this.status('Démarrage de la base de données…');
     await this.startDatabase();
 
+    // Installations made before these settings existed get them too.
+    this.ensureEnvValues({ HDENTAL_DESKTOP: 'true', HDENTAL_HTTP_PORT: String(HTTP_PORT) });
     fs.copyFileSync(this.envFile, path.join(this.pos, '.env'));
 
     this.status('Mise à jour du POS…');
@@ -373,7 +378,73 @@ class Services {
     await this.waitForPage();
 
     this.startSchedule();
+    await this.writeNetworkState();
     this.status('Prêt.');
+  }
+
+  /** Adds or replaces values in the POS configuration kept in ProgramData. */
+  ensureEnvValues(values) {
+    if (!fs.existsSync(this.envFile)) return;
+    const lines = fs.readFileSync(this.envFile, 'utf8').split(/\r?\n/).filter((line) => line !== '');
+    for (const [key, value] of Object.entries(values)) {
+      const index = lines.findIndex((line) => line.startsWith(`${key}=`));
+      if (index >= 0) lines[index] = `${key}=${value}`;
+      else lines.push(`${key}=${value}`);
+    }
+    fs.writeFileSync(this.envFile, lines.join('\n') + '\n');
+  }
+
+  /** "ok" when the Windows firewall lets the other PCs of the network reach the POS, "missing" otherwise. */
+  async firewallState() {
+    if (process.platform !== 'win32') return 'unknown';
+    try {
+      await this.run('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=H Dental POS'], { timeoutMs: 15_000 });
+      return 'ok';
+    } catch {
+      return 'missing';
+    }
+  }
+
+  /**
+   * Re-creates the firewall rule (TCP ${HTTP_PORT}, local network only). Windows asks the user for the
+   * administrator approval.
+   */
+  async openFirewall() {
+    if (process.platform !== 'win32') return 'unknown';
+    const script = [
+      'netsh advfirewall firewall delete rule name="H Dental POS" | Out-Null',
+      `netsh advfirewall firewall add rule name="H Dental POS" dir=in action=allow protocol=TCP localport=${HTTP_PORT} remoteip=localsubnet profile=any | Out-Null`,
+    ].join('; ');
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    await this.run('powershell', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile','-EncodedCommand','${encoded}'`,
+    ], { timeoutMs: 120_000 });
+    const state = await this.firewallState();
+    await this.writeNetworkState(state);
+    return state;
+  }
+
+  /**
+   * Addresses of this PC and firewall state, read by Paramètres › Connexion & réseau
+   * (written at start and every minute: addresses change when the network changes).
+   */
+  async writeNetworkState(firewall = null) {
+    try {
+      const state = {
+        hostname: os.hostname(),
+        port: HTTP_PORT,
+        addresses: this.networkAddresses(),
+        firewall: firewall || (await this.firewallState()),
+        checked_at: new Date().toISOString(),
+      };
+      fs.writeFileSync(path.join(this.data, 'network.json'), JSON.stringify(state, null, 2));
+      this.networkState = state;
+      return state;
+    } catch (error) {
+      this.log(`État réseau : ${error.message}`);
+      return null;
+    }
   }
 
   async waitForPage(timeoutMs = 90_000) {
@@ -400,6 +471,9 @@ class Services {
         await this.artisan(['schedule:run'], { timeoutMs: 5 * 60_000 });
       } catch (error) {
         this.log(`Synchronisation : ${error.message}`);
+      }
+      try {
+        await this.writeNetworkState();
       } finally {
         this.scheduleRunning = false;
       }

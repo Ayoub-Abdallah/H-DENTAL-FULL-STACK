@@ -119,12 +119,14 @@ class ProductAdminService
                 'unit_quantity_id' => $unitQuantity->id,
                 'unit_id' => $unitQuantity->unit_id,
                 'name' => $unitQuantity->unit->name ?? '',
-                'sale_price' => (float) $unitQuantity->sale_price,
+                'sale_price' => app( CatalogService::class )->counterPrice( $unitQuantity ),
+                'retail_price' => (float) $unitQuantity->sale_price,
                 'cost' => (float) $unitQuantity->cogs,
                 'stock' => (float) $unitQuantity->quantity,
             ] )->values(),
             'unit' => $main->unit->name ?? '',
-            'sale_price' => (float) ( $main->sale_price ?? 0 ),
+            'sale_price' => $main ? app( CatalogService::class )->counterPrice( $main ) : 0.0,
+            'retail_price' => (float) ( $main->sale_price ?? 0 ),
             'cost' => (float) ( $main->cogs ?? 0 ),
             'stock' => $stock,
             'low_quantity' => $threshold,
@@ -161,6 +163,8 @@ class ProductAdminService
     public function show( Product $product ): array
     {
         $product->load( [ 'unit_quantities.unit', 'galleries', 'category', 'brand' ] );
+        $retailConfirmed = (bool) \App\Models\HDental\WebListing::where( 'product_id', $product->id )->value( 'retail_confirmed' );
+        $catalog = app( CatalogService::class );
 
         return [
             'id' => $product->id,
@@ -178,8 +182,13 @@ class ProductAdminService
             'unit_group_id' => $product->unit_group,
             'units' => $product->unit_quantities->map( fn( ProductUnitQuantity $unitQuantity ) => [
                 'unit_id' => $unitQuantity->unit_id,
-                'sale_price' => (float) $unitQuantity->sale_price_edit ?: (float) $unitQuantity->sale_price,
-                'wholesale_price' => (float) $unitQuantity->wholesale_price_edit,
+                'wholesale_price' => (float) $unitQuantity->wholesale_price_edit ?: $catalog->counterPrice( $unitQuantity ),
+                /**
+                 * Same as the wholesale price and never confirmed: shown empty so that the team sets it.
+                 */
+                'retail_price' => abs( $catalog->retailPrice( $unitQuantity ) - $catalog->counterPrice( $unitQuantity ) ) < 0.005 && ! $retailConfirmed
+                    ? null
+                    : ( (float) $unitQuantity->sale_price_edit ?: (float) $unitQuantity->sale_price ),
                 'cost' => (float) $unitQuantity->cogs,
                 'low_quantity' => (float) $unitQuantity->low_quantity,
                 'stock' => (float) $unitQuantity->quantity,
@@ -280,8 +289,10 @@ class ProductAdminService
                 'unit_group' => $group->id,
                 'selling_group' => $units->map( fn( $unit ) => [
                     'unit_id' => (int) $unit[ 'unit_id' ],
-                    'sale_price_edit' => max( 0, (float) ( $unit[ 'sale_price' ] ?? 0 ) ),
                     'wholesale_price_edit' => max( 0, (float) ( $unit[ 'wholesale_price' ] ?? $unit[ 'sale_price' ] ?? 0 ) ),
+                    'sale_price_edit' => (float) ( $unit[ 'retail_price' ] ?? 0 ) > 0
+                        ? (float) $unit[ 'retail_price' ]
+                        : max( 0, (float) ( $unit[ 'wholesale_price' ] ?? $unit[ 'sale_price' ] ?? 0 ) ),
                     'cogs' => max( 0, (float) ( $unit[ 'cost' ] ?? 0 ) ),
                     'low_quantity' => max( 0, (float) ( $unit[ 'low_quantity' ] ?? 0 ) ),
                     'stock_alert_enabled' => (float) ( $unit[ 'low_quantity' ] ?? 0 ) > 0,

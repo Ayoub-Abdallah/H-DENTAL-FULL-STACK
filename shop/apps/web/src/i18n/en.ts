@@ -1,6 +1,10 @@
 import type { Dict } from './fr';
 
 const en: Dict = {
+  price: {
+    onRequest: 'Price on request',
+    confirmedByTeam: 'Our team will confirm the prices and the total after your order.',
+  },
   meta: {
     title: 'H Dental Products — Dental supplies and equipment in Algeria',
     currency: 'DZD',

@@ -1,4 +1,8 @@
 const fr = {
+  price: {
+    onRequest: 'Prix sur demande',
+    confirmedByTeam: 'Les prix et le total vous seront confirmés par notre équipe après votre commande.',
+  },
   meta: {
     title: 'H Dental Products — Matériel et équipements dentaires en Algérie',
     currency: 'DA',

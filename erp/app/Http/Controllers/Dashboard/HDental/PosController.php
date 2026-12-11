@@ -62,6 +62,7 @@ class PosController extends DashboardController
                     'unit_id' => $entry[ 'unit_id' ],
                     'unit_name' => $entry[ 'unit_name' ],
                     'sale_price' => $entry[ 'sale_price' ],
+                    'retail_price' => $entry[ 'retail_price' ],
                     'stock' => $entry[ 'stock' ],
                     'low_quantity' => $entry[ 'low_quantity' ],
                 ] )->values();

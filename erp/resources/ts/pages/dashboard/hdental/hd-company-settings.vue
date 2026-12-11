@@ -33,6 +33,8 @@
                     <div class="flex flex-col gap-4">
                         <div><label class="hd-label" for="hd_quote_terms">Conditions des devis</label><textarea id="hd_quote_terms" rows="2" class="hd-textarea" v-model="form.hd_quote_terms"></textarea><p class="hd-help">Texte proposé par défaut en bas de chaque nouveau devis.</p></div>
                         <div><label class="hd-label" for="hd_invoice_terms">Conditions de paiement des factures</label><textarea id="hd_invoice_terms" rows="2" class="hd-textarea" v-model="form.hd_invoice_terms"></textarea><p class="hd-help">Imprimé sur toutes les factures.</p></div>
+                        <div><label class="hd-label" for="hd_proforma_terms">Mention des factures proforma</label><textarea id="hd_proforma_terms" rows="2" class="hd-textarea" v-model="form.hd_proforma_terms"></textarea><p class="hd-help">Imprimée sur les factures proforma (devis imprimé en proforma).</p></div>
+                        <div><label class="hd-label" for="hd_delivery_terms">Mention des bons de livraison</label><textarea id="hd_delivery_terms" rows="2" class="hd-textarea" v-model="form.hd_delivery_terms"></textarea><p class="hd-help">Imprimée au-dessus des signatures de chaque BL.</p></div>
                         <div><label class="hd-label" for="hd_documents_footer">Pied de page</label><input id="hd_documents_footer" class="hd-input" v-model="form.hd_documents_footer" /><p class="hd-help">Ligne libre ajoutée au pied de page de tous les PDF (ex. capital social).</p></div>
                     </div>
                 </div>
@@ -116,8 +118,12 @@ export default {
                 { key: 'hd_company_nif', label: 'NIF', help: 'Numéro d\'identification fiscale.' },
                 { key: 'hd_company_nis', label: 'NIS', help: 'Numéro d\'identification statistique.' },
                 { key: 'hd_company_ai', label: 'Article d\'imposition (AI)', help: 'Article d\'imposition.' },
+                { key: 'hd_company_legal_form', label: 'Forme juridique', help: 'Ex. SARL, EURL, SPA, personne physique.' },
+                { key: 'hd_company_capital', label: 'Capital social', help: 'Ex. 1 000 000 DA (sociétés).' },
+                { key: 'hd_company_agrement', label: 'N° d\'agrément / autorisation', help: 'Facultatif (ex. agrément de distribution de dispositifs médicaux).' },
                 { key: 'hd_company_bank', label: 'Banque', help: 'Nom de la banque pour les virements.' },
                 { key: 'hd_company_rib', label: 'RIB', help: 'Relevé d\'identité bancaire imprimé sur les factures.' },
+                { key: 'hd_company_ccp', label: 'Compte CCP', help: 'Facultatif : imprimé à côté du RIB.' },
             ],
             ruleFields: [
                 { key: 'hd_tva_rate', label: 'TVA (%)', help: '0 si non assujetti ; incluse dans les prix.' },

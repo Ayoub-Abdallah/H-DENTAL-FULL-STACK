@@ -1841,3 +1841,59 @@ input[type=number].hd-input {
 
     &:focus-visible { outline: none; box-shadow: var( --hd-ring ); }
 }
+
+/* Quantity above what the linked invoice holds (the invoice will be updated on save). */
+.hd-input.hd-input-warning {
+    border-color: #f59e0b !important;
+    background: #fffaf0 !important;
+}
+
+/* Roles & permissions grid */
+.hd-perm-table td, .hd-perm-table th { vertical-align: middle; }
+.hd-perm-check {
+    width: 18px;
+    height: 18px;
+    accent-color: var( --hd-brand, #0f5ffd );
+    cursor: pointer;
+}
+.hd-perm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid #dfe7fa;
+    background: #fff;
+    color: #5a6690;
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background .15s, color .15s, border-color .15s;
+}
+.hd-perm-chip:hover { border-color: #b9cdfb; }
+.hd-perm-chip.on {
+    background: #eef4ff;
+    border-color: #9dbdff;
+    color: #0b4de1;
+    font-weight: 600;
+}
+.hd-perm-chip:focus-within { outline: 2px solid #0f5ffd55; outline-offset: 1px; }
+
+/* Eye button of password fields */
+.hd-password-eye {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    color: #6d7a99;
+    font-size: 19px;
+    border-radius: 8px;
+}
+.hd-password-eye:hover { color: var( --hd-brand, #0f5ffd ); }
+.hd-password-eye:focus-visible { outline: 2px solid #0f5ffd66; outline-offset: -2px; }
+.ns-password-eye { color: #6d7a99; }
+.ns-password-eye:hover { color: #0f5ffd; }

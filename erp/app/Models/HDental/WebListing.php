@@ -23,6 +23,7 @@ class WebListing extends NsModel
     protected $casts = [
         'published' => 'boolean',
         'featured' => 'boolean',
+        'retail_confirmed' => 'boolean',
         'compare_at_price' => 'float',
         'image_keys' => 'array',
         'pushed_at' => 'datetime',

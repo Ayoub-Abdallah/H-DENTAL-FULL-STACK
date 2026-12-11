@@ -23,7 +23,7 @@
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
     "test:integration": "node scripts/test-integration.mjs",
     "test:assistant": "node scripts/test-assistant.mjs",
-    "dev:test": "npm run build:api && wrangler dev --var GEMINI_BASE_URL:http://127.0.0.1:8799/gemini --var WHATSAPP_GRAPH_URL:http://127.0.0.1:8799/graph"
+    "dev:test": "npm run build:api && wrangler dev --var GEMINI_BASE_URL:http://127.0.0.1:8799/gemini --var WHATSAPP_GRAPH_URL:http://127.0.0.1:8799/graph --var CHAT_RATE_MULTIPLIER:20"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

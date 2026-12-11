@@ -68,7 +68,7 @@
                     <div class="hd-card-head">
                         <div>
                             <h2 class="hd-card-title"><i class="las la-tags"></i> Prix & unités de vente</h2>
-                            <p class="hd-card-subtitle">Prix TTC. Ajoutez plusieurs unités si le produit se vend à la boîte et à l'unité.</p>
+                            <p class="hd-card-subtitle">Prix TTC. Le prix de gros est utilisé au comptoir (caisse, devis, BL, factures), le prix de détail sur la boutique en ligne.</p>
                         </div>
                         <div class="w-56"><hd-select v-model="form.unit_group_id" :options="groupOptions" size="sm" icon="la-layer-group" aria-label="Groupe d'unités" @change="onGroupChange"></hd-select></div>
                     </div>
@@ -77,7 +77,8 @@
                             <thead>
                                 <tr>
                                     <th style="min-width: 150px">Unité</th>
-                                    <th class="num" style="min-width: 128px">Prix de vente *</th>
+                                    <th class="num" style="min-width: 128px" title="Prix utilisé à la caisse, sur les devis, BL et factures">Prix de gros *</th>
+                                    <th class="num" style="min-width: 128px" title="Prix affiché sur la boutique en ligne">Prix de détail</th>
                                     <th class="num" style="min-width: 128px">Prix d'achat</th>
                                     <th class="num">Marge</th>
                                     <th class="num" style="min-width: 96px">Seuil</th>
@@ -88,9 +89,10 @@
                             <tbody>
                                 <tr v-for="( unit, index ) of form.units" :key="index">
                                     <td><hd-select v-model="unit.unit_id" :options="unitOptions( unit )" size="sm" placeholder="Choisir" :invalid="!! errors[ 'units.' + index ]"></hd-select></td>
-                                    <td><div class="hd-input-group"><input type="number" min="0" step="any" class="hd-input sm text-right font-semibold" v-model.number="unit.sale_price" aria-label="Prix de vente" /><span class="hd-input-suffix">DA</span></div></td>
+                                    <td><div class="hd-input-group"><input type="number" min="0" step="any" class="hd-input sm text-right font-semibold" v-model.number="unit.wholesale_price" aria-label="Prix de gros (comptoir)" /><span class="hd-input-suffix">DA</span></div></td>
+                                    <td><div class="hd-input-group"><input type="number" min="0" step="any" class="hd-input sm text-right" :class="{ 'hd-input-warning': index === 0 && form.web.published && ! ( unit.retail_price > 0 ) }" v-model.number="unit.retail_price" :placeholder="unit.wholesale_price ? String( unit.wholesale_price ) : ''" aria-label="Prix de détail (boutique en ligne)" /><span class="hd-input-suffix">DA</span></div></td>
                                     <td><div class="hd-input-group"><input type="number" min="0" step="any" class="hd-input sm text-right" v-model.number="unit.cost" aria-label="Prix d'achat" /><span class="hd-input-suffix">DA</span></div></td>
-                                    <td class="num"><span :class="margin( unit ) < 0 ? 'text-[#dc2626]' : 'text-[#0e9f6e]'" class="font-semibold">{{ unit.sale_price > 0 ? number( margin( unit ), 1 ) + ' %' : '—' }}</span></td>
+                                    <td class="num"><span :class="margin( unit ) < 0 ? 'text-[#dc2626]' : 'text-[#0e9f6e]'" class="font-semibold">{{ unit.wholesale_price > 0 ? number( margin( unit ), 1 ) + ' %' : '—' }}</span></td>
                                     <td><input type="number" min="0" step="any" class="hd-input sm text-right" v-model.number="unit.low_quantity" aria-label="Seuil d'alerte" /></td>
                                     <td v-if="isEdit" class="num"><span class="hd-num">{{ number( unit.stock || 0, 2 ) }}</span></td>
                                     <td class="shrink"><button type="button" class="hd-btn icon sm ghost danger" :disabled="form.units.length === 1 || ( unit.stock > 0 )" :title="unit.stock > 0 ? 'Unité avec du stock' : 'Retirer'" @click="form.units.splice( index, 1 )"><i class="las la-times"></i></button></td>
@@ -396,7 +398,7 @@ export default {
         addUnit() {
             const used = this.form.units.map( unit => unit.unit_id );
             const next = this.groupUnits.find( unit => ! used.includes( unit.id ) );
-            this.form.units.push( { unit_id: next?.id ?? null, sale_price: null, cost: null, low_quantity: 10, stock: 0 } );
+            this.form.units.push( { unit_id: next?.id ?? null, wholesale_price: null, retail_price: null, cost: null, low_quantity: 10, stock: 0 } );
         },
         onGroupChange() {
             const ids = this.groupUnits.map( unit => unit.id );
@@ -406,7 +408,7 @@ export default {
             }
         },
         margin( unit ) {
-            const sale = Number( unit.sale_price || 0 );
+            const sale = Number( unit.wholesale_price || 0 );
             return sale > 0 ? ( ( sale - Number( unit.cost || 0 ) ) / sale ) * 100 : 0;
         },
         async translate() {
@@ -444,13 +446,16 @@ export default {
             if ( ! this.form.category_id ) {
                 errors.category_id = 'Choisissez une catégorie.';
             }
-            if ( this.form.units.length === 0 || this.form.units.some( unit => ! unit.unit_id || unit.sale_price === null || unit.sale_price === '' ) ) {
-                errors.units = 'Chaque unité doit avoir une unité et un prix de vente.';
+            if ( this.form.units.length === 0 || this.form.units.some( unit => ! unit.unit_id || unit.wholesale_price === null || unit.wholesale_price === '' ) ) {
+                errors.units = 'Chaque unité doit avoir une unité et un prix de gros.';
                 this.form.units.forEach( ( unit, index ) => {
                     if ( ! unit.unit_id ) {
                         errors[ 'units.' + index ] = 'Unité manquante';
                     }
                 });
+            }
+            if ( this.form.web.published && this.form.units.length && ! ( Number( this.form.units[ 0 ].retail_price ) > 0 ) ) {
+                errors.units = 'Indiquez le prix de détail : il est affiché sur la boutique en ligne.';
             }
             this.errors = errors;
             return Object.keys( errors ).length === 0;
@@ -466,7 +471,7 @@ export default {
             this.saving = true;
             const payload = {
                 ...this.form,
-                units: this.form.units.map( unit => ({ unit_id: unit.unit_id, sale_price: Number( unit.sale_price || 0 ), wholesale_price: Number( unit.sale_price || 0 ), cost: Number( unit.cost || 0 ), low_quantity: Number( unit.low_quantity || 0 ) }) ),
+                units: this.form.units.map( unit => ({ unit_id: unit.unit_id, wholesale_price: Number( unit.wholesale_price || 0 ), retail_price: Number( unit.retail_price || 0 ) || null, cost: Number( unit.cost || 0 ), low_quantity: Number( unit.low_quantity || 0 ) }) ),
                 images: this.form.images.map( image => ({ url: image.url, featured: !! image.featured }) ),
                 web: {
                     published: this.form.web.published,

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Dashboard\HDental;
 
+use App\Exceptions\NotAllowedException;
 use App\Http\Controllers\DashboardController;
 use App\Models\HDental\DeliveryNote;
+use App\Models\HDental\DocumentRevision;
 use App\Models\HDental\Invoice;
 use App\Models\HDental\SaleReturn;
 use App\Models\HDental\PaymentDetail;
@@ -11,7 +13,9 @@ use App\Models\HDental\Quote;
 use App\Models\Order;
 use App\Models\OrderPayment;
 use App\Models\PaymentType;
+use App\Models\ProductUnitQuantity;
 use App\Services\HDental\CatalogService;
+use App\Services\HDental\InvoiceRevisionService;
 use App\Services\HDental\InvoiceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -24,6 +28,7 @@ class InvoicesController extends DashboardController
     public function __construct(
         protected InvoiceService $invoices,
         protected CatalogService $catalog,
+        protected InvoiceRevisionService $revisions,
     ) {
         // ...
     }
@@ -132,7 +137,7 @@ class InvoicesController extends DashboardController
             'is_invoice' => $number !== null,
             'source' => $invoice->source_type ?? $order->invoice_source ?? null,
             'customer' => [ 'id' => $order->customer_id, 'name' => $this->catalog->customerName( $order->customer ) ],
-            'issue_date' => Carbon::parse( $order->created_at )->toDateString(),
+            'issue_date' => $invoice?->issue_date?->toDateString() ?? Carbon::parse( $order->created_at )->toDateString(),
             'created_at' => Carbon::parse( $order->created_at )->toDateTimeString(),
             'due_date' => $dueDate,
             'total' => (float) $order->total,
@@ -145,7 +150,7 @@ class InvoicesController extends DashboardController
 
     public function show( Order $order )
     {
-        $order->load( [ 'products.unit', 'payments', 'customer', 'user' ] );
+        $order->load( [ 'products.unit', 'products.product', 'payments', 'customer', 'user' ] );
         $invoice = Invoice::where( 'order_id', $order->id )->first();
 
         $details = PaymentDetail::whereIn( 'payment_id', $order->payments->pluck( 'id' ) )->get()->keyBy( 'payment_id' );
@@ -169,9 +174,26 @@ class InvoicesController extends DashboardController
             'tax' => app( \App\Services\HDental\DocumentCalculator::class )->taxBreakdown( (float) $order->total ),
             'notes' => $invoice->notes ?? $order->note,
             'author' => $order->user->username ?? null,
+            'shipping' => (float) $order->shipping,
+            'editable' => $invoice instanceof Invoice && $this->isEditable( $order ),
+            'can_edit' => ns()->allowedTo( 'hdental.update.invoices' ),
+            'revisions' => $invoice ? $this->history( DocumentRevision::TYPE_INVOICE, $invoice->id ) : [],
+            'avoirs' => SaleReturn::where( 'order_id', $order->id )->orderBy( 'id' )->get()->map( fn( SaleReturn $return ) => [
+                'number' => $return->number,
+                'amount' => (float) $return->refunded_amount,
+                'method' => $return->refund_method,
+                'label' => $types[ $return->refund_method ] ?? $return->refund_method,
+                'reason' => $return->reason,
+                'date' => optional( $return->created_at )->toDateString(),
+            ] ),
             'items' => $order->products->map( fn( $product ) => [
                 'id' => $product->id,
+                'order_product_id' => $product->id,
                 'product_id' => $product->product_id,
+                'unit_id' => $product->unit_id,
+                'unit_quantity_id' => $product->unit_quantity_id,
+                'sku' => $product->product->sku ?? null,
+                'stock' => (float) ProductUnitQuantity::where( 'product_id', $product->product_id )->where( 'unit_id', $product->unit_id )->value( 'quantity' ),
                 'name' => $product->name,
                 'unit_name' => $product->unit_name ?? ( $product->unit->name ?? null ),
                 'quantity' => (float) $product->quantity,
@@ -198,6 +220,112 @@ class InvoicesController extends DashboardController
                 'delivery_date' => optional( $note->delivery_date )->toDateString(),
             ] ),
         ] );
+    }
+
+    /**
+     * What an edit would change before it is saved (totals, amount to give back, delivery notes).
+     */
+    public function revisionPreview( Request $request, Order $order )
+    {
+        $this->validateRevision( $request, false );
+
+        return $this->revisions->preview( $this->invoiceOf( $order ), $request->all() );
+    }
+
+    public function revise( Request $request, Order $order )
+    {
+        $this->validateRevision( $request, true );
+
+        $invoice = $this->invoiceOf( $order );
+        $revision = $this->revisions->revise( $invoice, $request->all() );
+
+        $message = sprintf( __( 'Facture %s modifiée.' ), $invoice->number );
+
+        if ( ! empty( $revision->linked[ 'delivery_notes' ] ) ) {
+            $message .= ' ' . sprintf( __( 'Bons de livraison mis à jour : %s.' ), implode( ', ', $revision->linked[ 'delivery_notes' ] ) );
+        }
+
+        if ( $revision->refunded_amount > 0 ) {
+            $message .= ' ' . sprintf(
+                $revision->refund_method === OrderPayment::PAYMENT_ACCOUNT ? __( '%s gardés en avoir sur le compte du client.' ) : __( '%s à rembourser au client.' ),
+                ns()->currency->define( $revision->refunded_amount )->format()
+            );
+        }
+
+        return $this->success( $message, [ 'order_id' => $order->id, 'revision' => $revision->revision ] );
+    }
+
+    protected function isEditable( Order $order ): bool
+    {
+        try {
+            $this->revisions->assertEditable( $order );
+
+            return true;
+        } catch ( NotAllowedException ) {
+            return false;
+        }
+    }
+
+    protected function invoiceOf( Order $order ): Invoice
+    {
+        $invoice = Invoice::where( 'order_id', $order->id )->first();
+
+        if ( ! $invoice instanceof Invoice ) {
+            throw new NotAllowedException( __( 'Cette vente n\'a pas encore de facture : générez-la d\'abord.' ) );
+        }
+
+        return $invoice;
+    }
+
+    protected function validateRevision( Request $request, bool $saving ): void
+    {
+        $request->validate( array_filter( [
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.discount_percentage' => 'nullable|numeric|min:0|max:100',
+            'discount_type' => 'nullable|in:percentage,flat',
+            'discount_value' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'issue_date' => 'nullable|date',
+            'due_date' => 'nullable|date',
+            'reason' => $saving ? 'required|string|min:3|max:500' : null,
+            'give_back' => 'nullable|in:refund,credit',
+            'refund_method' => 'nullable|string',
+        ] ), [
+            'items.required' => __( 'La facture doit contenir au moins une ligne.' ),
+            'items.*.product_id.required' => __( 'Chaque ligne doit être liée à un produit du catalogue.' ),
+            'reason.required' => __( 'Indiquez le motif de la modification.' ),
+            'reason.min' => __( 'Indiquez le motif de la modification.' ),
+        ] );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function history( string $type, int $documentId ): array
+    {
+        return DocumentRevision::with( 'author' )
+            ->where( 'document_type', $type )
+            ->where( 'document_id', $documentId )
+            ->orderByDesc( 'id' )
+            ->get()
+            ->map( fn( DocumentRevision $revision ) => [
+                'id' => $revision->id,
+                'revision' => $revision->revision,
+                'reason' => $revision->reason,
+                'author' => $revision->author->username ?? null,
+                'date' => optional( $revision->created_at )->toDateTimeString(),
+                'total_before' => $revision->total_before,
+                'total_after' => $revision->total_after,
+                'refunded_amount' => $revision->refunded_amount,
+                'refund_method' => $revision->refund_method,
+                'linked' => $revision->linked ?? [],
+                'before' => $revision->before,
+                'after' => $revision->after,
+            ] )
+            ->toArray();
     }
 
     public function store( Request $request )

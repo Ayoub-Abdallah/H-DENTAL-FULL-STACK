@@ -27,6 +27,8 @@ interface AppEnv {
   GEMINI_BASE_URL?: string;
   /** Local end-to-end tests only: replaces the WhatsApp Cloud API with a fake one. Never set in production. */
   WHATSAPP_GRAPH_URL?: string;
+  /** Local end-to-end tests only: multiplies the chat rate limits. Never set in production. */
+  CHAT_RATE_MULTIPLIER?: string;
 }
 
 // Types `import { env } from 'cloudflare:workers'`.

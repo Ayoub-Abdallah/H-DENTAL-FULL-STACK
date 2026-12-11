@@ -7,6 +7,8 @@ use App\Models\HDental\Brand;
 use App\Models\HDental\WebListing;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductUnitQuantity;
+use App\Services\TaxService;
 use App\Services\HDental\Assistant\AssistantSettings;
 use App\Services\HDental\Assistant\GeminiClient;
 use Illuminate\Support\Collection;
@@ -40,6 +42,42 @@ class WebCatalogService
     }
 
     /**
+     * The online (retail) price is missing, or equals the counter (wholesale) price without the team having
+     * confirmed it: publishing the product asks for it.
+     */
+    public function needsRetailPrice( Product $product, ?WebListing $listing = null ): bool
+    {
+        $unitQuantity = $product->unit_quantities()->orderBy( 'id' )->first();
+
+        if ( ! $unitQuantity instanceof ProductUnitQuantity ) {
+            return true;
+        }
+
+        $catalog = app( CatalogService::class );
+        $retail = $catalog->retailPrice( $unitQuantity );
+
+        return $retail <= 0 || ( abs( $retail - $catalog->counterPrice( $unitQuantity ) ) < 0.005 && ! ( $listing ?? $this->listing( $product ) )->retail_confirmed );
+    }
+
+    /**
+     * Sets the online price of the product (main unit) and records that the team chose it.
+     */
+    public function setRetailPrice( Product $product, float $price ): void
+    {
+        if ( $price <= 0 ) {
+            throw new NotAllowedException( sprintf( __( 'Le prix de détail de « %s » doit être supérieur à zéro.' ), $product->name ) );
+        }
+
+        $unitQuantity = $product->unit_quantities()->orderBy( 'id' )->firstOrFail();
+        $unitQuantity->sale_price_edit = round( $price, 2 );
+        app( TaxService::class )->computeTax( $unitQuantity, $product->tax_group_id, $product->tax_type );
+
+        $listing = $this->listing( $product );
+        $listing->retail_confirmed = true;
+        $listing->save();
+    }
+
+    /**
      * Online section of the product editor.
      *
      * @return array<string, mixed>
@@ -61,6 +99,8 @@ class WebCatalogService
             'description_ar' => $listing->description_ar,
             'description_en' => $listing->description_en,
             'state' => $this->state( $listing ),
+            'retail_confirmed' => (bool) $listing->retail_confirmed,
+            'needs_retail' => $product->exists ? $this->needsRetailPrice( $product, $listing ) : true,
             'pushed_at' => $listing->pushed_at?->toDateTimeString(),
             'push_error' => $listing->push_error,
             'url' => $listing->published && $this->shop->shopUrl() !== '' ? rtrim( $this->shop->shopUrl(), '/' ) . '/ref/' . rawurlencode( $this->webSku( $product ) ) : null,
@@ -83,7 +123,7 @@ class WebCatalogService
             }
         }
 
-        foreach ( [ 'published', 'featured' ] as $flag ) {
+        foreach ( [ 'published', 'featured', 'retail_confirmed' ] as $flag ) {
             if ( array_key_exists( $flag, $data ) ) {
                 $listing->{$flag} = (bool) $data[ $flag ];
             }
@@ -103,11 +143,28 @@ class WebCatalogService
     }
 
     /**
-     * @param array<int, int> $productIds
+     * @param array<int, int>   $productIds
+     * @param array<int, float> $retailPrices online price per product id, for products that do not have one yet
      */
-    public function setPublished( array $productIds, bool $published ): int
+    public function setPublished( array $productIds, bool $published, array $retailPrices = [] ): int
     {
         $products = Product::excludeVariations()->whereIn( 'id', $productIds )->get();
+
+        if ( $published ) {
+            $missing = [];
+
+            foreach ( $products as $product ) {
+                if ( isset( $retailPrices[ $product->id ] ) && (float) $retailPrices[ $product->id ] > 0 ) {
+                    $this->setRetailPrice( $product, (float) $retailPrices[ $product->id ] );
+                } elseif ( $this->needsRetailPrice( $product ) ) {
+                    $missing[] = $product->name;
+                }
+            }
+
+            if ( $missing ) {
+                throw new NotAllowedException( sprintf( __( 'Indiquez le prix de détail (prix en ligne) de : %s.' ), implode( ', ', $missing ) ) );
+            }
+        }
 
         foreach ( $products as $product ) {
             $listing = $this->listing( $product );
@@ -136,6 +193,10 @@ class WebCatalogService
             $unitQuantity = $product->unit_quantities->first();
             $image = $this->images( $product )->first();
 
+            $catalog = app( CatalogService::class );
+            $retail = $unitQuantity ? $catalog->retailPrice( $unitQuantity ) : 0.0;
+            $counter = $unitQuantity ? $catalog->counterPrice( $unitQuantity ) : 0.0;
+
             return [
                 'id' => $product->id,
                 'name' => $product->name,
@@ -143,7 +204,9 @@ class WebCatalogService
                 'web_sku' => $this->webSku( $product ),
                 'category' => $product->category?->name,
                 'brand' => $product->brand?->name,
-                'price' => (float) ( $unitQuantity->sale_price ?? 0 ),
+                'price' => $retail,
+                'wholesale_price' => $counter,
+                'needs_retail' => $retail <= 0 || ( abs( $retail - $counter ) < 0.005 && ! $listing?->retail_confirmed ),
                 'stock' => (float) ( $unitQuantity->quantity ?? 0 ),
                 'unit' => $unitQuantity?->unit?->name,
                 'image' => $image,
@@ -288,6 +351,29 @@ class WebCatalogService
         $result = $this->shop->client()->post( 'catalog/hide-others', [ 'keepSkus' => $keep->toArray(), 'hideEmptyCategories' => true ] )->throw()->json();
 
         return [ 'hidden' => (int) ( $result[ 'hidden' ] ?? 0 ) ];
+    }
+
+    /**
+     * Deletes for good, on the shop, everything the POS does not manage (demo catalogue, old articles),
+     * with their photos and the categories and brands left empty. Products sent by the POS are never touched.
+     *
+     * @return array{products: int, categories: int, brands: int, images: int}
+     */
+    public function purgeOthers(): array
+    {
+        $keep = WebListing::with( 'product' )->get()
+            ->filter( fn( WebListing $listing ) => $listing->product !== null && ( $listing->published || $listing->pushed_at ) )
+            ->map( fn( WebListing $listing ) => $this->webSku( $listing->product ) )
+            ->values();
+
+        $result = $this->shop->client()->timeout( 120 )->post( 'catalog/purge-others', [ 'keepSkus' => $keep->toArray() ] )->throw()->json();
+
+        return [
+            'products' => (int) ( $result[ 'products' ] ?? 0 ),
+            'categories' => (int) ( $result[ 'categories' ] ?? 0 ),
+            'brands' => (int) ( $result[ 'brands' ] ?? 0 ),
+            'images' => (int) ( $result[ 'images' ] ?? 0 ),
+        ];
     }
 
     /**

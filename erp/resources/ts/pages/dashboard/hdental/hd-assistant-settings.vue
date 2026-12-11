@@ -35,7 +35,7 @@
                         <div class="hd-divider pt-5">
                             <label class="hd-label" for="ai-key">Clé API Google Gemini</label>
                             <div class="flex gap-2">
-                                <input id="ai-key" class="hd-input font-mono" type="password" v-model.trim="form.api_key" :placeholder="settings.has_api_key ? 'Enregistrée (' + settings.api_key_hint + ') — laisser vide pour conserver' : 'AIza…'" autocomplete="off" />
+                                <hd-password-input id="ai-key" class="font-mono" v-model.trim="form.api_key" :placeholder="settings.has_api_key ? 'Enregistrée (' + settings.api_key_hint + ') — laisser vide pour conserver' : 'AIza…'" autocomplete="off"></hd-password-input>
                                 <button v-if="settings.has_api_key" type="button" class="hd-btn icon" title="Supprimer la clé" @click="clearSecret( 'api_key' )"><i class="las la-trash"></i></button>
                             </div>
                             <p class="hd-help">Clé gratuite à créer sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="hd-link">aistudio.google.com/apikey</a>. Sans clé, l'assistant répond en mode simplifié (recherche dans le catalogue et la base de connaissances).</p>
@@ -160,14 +160,14 @@
                             <div class="md:col-span-2">
                                 <label class="hd-label" for="wa-token">Jeton d'accès permanent (utilisateur système)</label>
                                 <div class="flex gap-2">
-                                    <input id="wa-token" class="hd-input font-mono" type="password" v-model.trim="form.wa_access_token" :placeholder="settings.has_wa_access_token ? 'Enregistré (' + settings.wa_access_token_hint + ')' : 'EAAG…'" autocomplete="off" />
+                                    <hd-password-input id="wa-token" class="font-mono" v-model.trim="form.wa_access_token" :placeholder="settings.has_wa_access_token ? 'Enregistré (' + settings.wa_access_token_hint + ')' : 'EAAG…'" autocomplete="off"></hd-password-input>
                                     <button v-if="settings.has_wa_access_token" type="button" class="hd-btn icon" title="Supprimer" @click="clearSecret( 'wa_access_token' )"><i class="las la-trash"></i></button>
                                 </div>
                             </div>
                             <div>
                                 <label class="hd-label" for="wa-secret">Clé secrète de l'application Meta</label>
                                 <div class="flex gap-2">
-                                    <input id="wa-secret" class="hd-input font-mono" type="password" v-model.trim="form.wa_app_secret" :placeholder="settings.has_wa_app_secret ? 'Enregistrée (' + settings.wa_app_secret_hint + ')' : 'App secret'" autocomplete="off" />
+                                    <hd-password-input id="wa-secret" class="font-mono" v-model.trim="form.wa_app_secret" :placeholder="settings.has_wa_app_secret ? 'Enregistrée (' + settings.wa_app_secret_hint + ')' : 'App secret'" autocomplete="off"></hd-password-input>
                                     <button v-if="settings.has_wa_app_secret" type="button" class="hd-btn icon" title="Supprimer" @click="clearSecret( 'wa_app_secret' )"><i class="las la-trash"></i></button>
                                 </div>
                                 <p class="hd-help">Vérifie que les messages reçus viennent bien de Meta.</p>
@@ -226,6 +226,7 @@
     </div>
 </template>
 <script lang="ts">
+import HdPasswordInput from './components/HdPasswordInput.vue';
 import HdPageHeader from './components/HdPageHeader.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdSwitch from './components/HdSwitch.vue';
@@ -237,7 +238,7 @@ const secretFields = [ 'api_key', 'wa_access_token', 'wa_app_secret' ];
 
 export default {
     name: 'hd-assistant-settings',
-    components: { HdPageHeader, HdSpinner, HdSwitch, HdSelect, HdChatMessage },
+    components: { HdPageHeader, HdSpinner, HdSwitch, HdSelect, HdChatMessage, HdPasswordInput },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         return {

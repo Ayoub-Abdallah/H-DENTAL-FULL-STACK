@@ -1,6 +1,10 @@
 import type { Dict } from './fr';
 
 const ar: Dict = {
+  price: {
+    onRequest: 'السعر عند الطلب',
+    confirmedByTeam: 'سيؤكد لكم فريقنا الأسعار والمبلغ الإجمالي بعد طلبكم.',
+  },
   meta: {
     title: 'H Dental Products — معدات ومستلزمات طب الأسنان في الجزائر',
     currency: 'د.ج',

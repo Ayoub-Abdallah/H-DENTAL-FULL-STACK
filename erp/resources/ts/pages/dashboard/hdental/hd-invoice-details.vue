@@ -6,6 +6,7 @@
                 <template #badge><hd-badge type="invoice" :value="invoice.status"></hd-badge></template>
                 <template #actions>
                     <button v-if="invoice.is_invoice" type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/facture/' + invoice.id )"><i class="las la-file-pdf text-[#dc2626]"></i> Facture PDF</button>
+                    <a v-if="invoice.is_invoice && invoice.editable && invoice.can_edit" :href="links.edit" class="hd-btn"><i class="las la-pen"></i> Modifier</a>
                     <button type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/ticket/' + invoice.id )"><i class="las la-receipt"></i> Ticket</button>
                     <button v-if="! invoice.is_invoice && invoice.status !== 'void'" type="button" class="hd-btn soft" @click="register"><i class="las la-file-invoice"></i> Générer une facture</button>
                     <a v-if="invoice.status !== 'void'" :href="links.delivery" class="hd-btn"><i class="las la-truck"></i> Bon de livraison</a>
@@ -69,6 +70,46 @@
                             </tbody>
                         </table>
                     </div>
+                    <div v-if="invoice.avoirs && invoice.avoirs.length" class="hd-card p-6">
+                        <h2 class="hd-card-title mb-3">Avoirs et remboursements</h2>
+                        <table class="hd-table">
+                            <thead><tr><th>N°</th><th>Date</th><th>Mode</th><th>Motif</th><th class="num">Montant</th></tr></thead>
+                            <tbody>
+                                <tr v-for="avoir of invoice.avoirs" :key="avoir.number">
+                                    <td class="font-semibold">{{ avoir.number }}</td>
+                                    <td>{{ date( avoir.date ) }}</td>
+                                    <td>{{ avoir.method === 'account-payment' ? 'Avoir sur compte client' : ( 'Remboursé · ' + ( avoir.label || '' ) ) }}</td>
+                                    <td class="text-[13px] hd-muted">{{ avoir.reason || '—' }}</td>
+                                    <td class="num font-semibold text-[#dc2626]">− {{ money( avoir.amount ) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div v-if="invoice.revisions && invoice.revisions.length" class="hd-card p-6">
+                        <h2 class="hd-card-title mb-3 flex items-center gap-2"><i class="las la-history text-xl text-[#f0600a]"></i> Historique des modifications</h2>
+                        <ol class="flex flex-col gap-3">
+                            <li v-for="revision of invoice.revisions" :key="revision.id" class="rounded-xl border border-[#e8edf7] p-4">
+                                <div class="flex items-center justify-between gap-3 flex-wrap">
+                                    <span class="font-semibold hd-navy">Modification n° {{ revision.revision }}</span>
+                                    <span class="text-[13px] hd-muted">{{ date( revision.date, true ) }} · {{ revision.author || '—' }}</span>
+                                </div>
+                                <p class="text-[14px] mt-1">{{ revision.reason }}</p>
+                                <p class="text-[13px] hd-muted mt-1">Total : {{ money( revision.total_before ) }} → <strong class="text-[#0b56f0]">{{ money( revision.total_after ) }}</strong><template v-if="revision.refunded_amount > 0"> · {{ revision.refund_method === 'account-payment' ? 'avoir' : 'remboursé' }} {{ money( revision.refunded_amount ) }}</template><template v-if="revision.linked.delivery_notes && revision.linked.delivery_notes.length"> · BL ajustés : {{ revision.linked.delivery_notes.join( ', ' ) }}</template></p>
+                                <details class="mt-2 text-[13px]">
+                                    <summary class="hd-link cursor-pointer">Voir les lignes avant / après</summary>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2">
+                                        <div v-for="side of [ [ 'Avant', revision.before ], [ 'Après', revision.after ] ]" :key="side[ 0 ]">
+                                            <div class="hd-label">{{ side[ 0 ] }}</div>
+                                            <ul class="flex flex-col gap-1">
+                                                <li v-for="( line, index ) of ( side[ 1 ] && side[ 1 ].lines ) || []" :key="index" class="flex justify-between gap-2"><span>{{ number( line.quantity, 3 ) }} × {{ line.name }}</span><span>{{ money( line.total ) }}</span></li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </details>
+                            </li>
+                        </ol>
+                    </div>
                 </div>
 
                 <div class="xl:col-span-4 flex flex-col gap-5">
@@ -114,6 +155,7 @@ export default {
             paymentTypes: [] as any[],
             links: {
                 list: url( '/dashboard/factures' ),
+                edit: url( `/dashboard/factures/${id}/modifier` ),
                 delivery: url( `/dashboard/bons-de-livraison/nouveau?order_id=${id}` ),
                 quote: ( quoteId: number ) => url( `/dashboard/devis/${quoteId}` ),
                 deliveryNote: ( noteId: number ) => url( `/dashboard/bons-de-livraison/${noteId}` ),

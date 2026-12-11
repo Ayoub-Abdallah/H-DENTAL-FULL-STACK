@@ -46,7 +46,7 @@ class SearchService
                     'icon' => 'la-cube',
                     'title' => $product->name,
                     'subtitle' => trim( 'Réf. ' . ( $product->sku ?: '—' ) . ( $product->barcode ? ' · ' . $product->barcode : '' ) ),
-                    'meta' => ns()->currency->define( (float) optional( $product->unit_quantities->first() )->sale_price )->format(),
+                    'meta' => $product->unit_quantities->first() ? ns()->currency->define( app( CatalogService::class )->counterPrice( $product->unit_quantities->first() ) )->format() : '',
                     'url' => ns()->url( '/dashboard/produits/' . $product->id . '/modifier' ),
                 ] ) );
         }

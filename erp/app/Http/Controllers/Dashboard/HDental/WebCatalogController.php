@@ -34,9 +34,11 @@ class WebCatalogController extends DashboardController
             'ids' => 'required|array|min:1|max:1000',
             'ids.*' => 'integer',
             'published' => 'required|boolean',
+            'prices' => 'nullable|array',
+            'prices.*' => 'nullable|numeric|min:0',
         ] );
 
-        $count = $this->catalog->setPublished( $data[ 'ids' ], (bool) $data[ 'published' ] );
+        $count = $this->catalog->setPublished( $data[ 'ids' ], (bool) $data[ 'published' ], array_map( 'floatval', array_filter( $data[ 'prices' ] ?? [], fn( $price ) => $price !== null ) ) );
         $this->logger->log( 'updated', 'webshop', sprintf( $data[ 'published' ] ? __( '%d produit(s) publié(s) sur la boutique' ) : __( '%d produit(s) retiré(s) de la boutique' ), $count ) );
         $sync = $this->pushQuietly();
 
@@ -72,6 +74,25 @@ class WebCatalogController extends DashboardController
         $this->logger->log( 'updated', 'webshop', sprintf( __( '%d produit(s) non publiés par le POS masqués sur la boutique' ), $result[ 'hidden' ] ) );
 
         return $this->success( sprintf( __( '%d produit(s) qui ne venaient pas du POS sont maintenant masqués sur la boutique.' ), $result[ 'hidden' ] ), $result );
+    }
+
+    /**
+     * Removes the demo catalogue (and anything not sent by the POS) from the shop for good.
+     */
+    public function purgeOthers()
+    {
+        $this->ensureConnected();
+        $this->catalog->push();
+        $result = $this->catalog->purgeOthers();
+        $this->logger->log( 'deleted', 'webshop', sprintf(
+            __( 'Boutique nettoyée : %d produit(s), %d catégorie(s), %d marque(s) et %d photo(s) qui ne venaient pas du POS supprimés' ),
+            $result[ 'products' ], $result[ 'categories' ], $result[ 'brands' ], $result[ 'images' ]
+        ) );
+
+        return $this->success( sprintf(
+            __( 'Boutique nettoyée : %d produit(s), %d catégorie(s) et %d marque(s) qui ne venaient pas du POS ont été supprimés.' ),
+            $result[ 'products' ], $result[ 'categories' ], $result[ 'brands' ]
+        ), $result );
     }
 
     public function translate( Request $request, Product $product )

@@ -7,6 +7,7 @@ import { api, qs } from '@/lib/api';
 import { cx } from '@/lib/format';
 import type { Brand, Category, ProductList } from '@/lib/types';
 import { ProductCard, ProductCardSkeleton } from '@/components/ProductCard';
+import { useShowPrices } from '@/lib/settings';
 import { Breadcrumbs, EmptyState, ErrorState, Pagination, useTitle } from '@/components/ui';
 
 const SORTS: { value: string; key: TKey }[] = [
@@ -29,6 +30,7 @@ export default function Products() {
   const brand = params.get('brand') ?? '';
   const min = params.get('min') ?? '';
   const max = params.get('max') ?? '';
+  const showPrices = useShowPrices();
   const sort = params.get('sort') ?? 'popular';
   const inStock = params.get('inStock') === '1';
   const page = Number(params.get('page') ?? '1') || 1;
@@ -121,6 +123,7 @@ export default function Products() {
       </div>
 
       <div>
+        {showPrices && (<>
         <h3 className="mb-3 font-display text-[13px] font-bold tracking-wide text-navy-900 uppercase">{t('catalog.price')}</h3>
         <form
           className="space-y-3"
@@ -139,6 +142,7 @@ export default function Products() {
             {t('catalog.apply')}
           </button>
         </form>
+        </>)}
       </div>
 
       <label className="flex cursor-pointer items-center gap-3 text-[14px] text-navy-800">
@@ -170,7 +174,7 @@ export default function Products() {
           <label className="flex items-center gap-2 text-sm text-muted">
             <span className="hidden sm:inline">{t('catalog.sortBy')}</span>
             <select className="input !h-11 !w-auto !text-sm" value={sort} onChange={(e) => update({ sort: e.target.value })}>
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => showPrices || !s.value.startsWith('price')).map((s) => (
                 <option key={s.value} value={s.value}>
                   {t(s.key)}
                 </option>

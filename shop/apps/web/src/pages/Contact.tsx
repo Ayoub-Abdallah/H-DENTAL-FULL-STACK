@@ -62,7 +62,7 @@ export default function Contact() {
           </div>
         </form>
         <aside className="space-y-4">
-          {info.map(({ icon: Icon, label, value, href }) => (
+          {info.filter(({ value }) => !!value).map(({ icon: Icon, label, value, href }) => (
             <div key={label} className="card flex items-center gap-4 p-5">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-600">
                 <Icon className="size-5" />

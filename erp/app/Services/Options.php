@@ -193,9 +193,13 @@ class Options
                     $option->value = null;
                 }
             } elseif ( ! $option->array ) {
-                if ( preg_match( '/^[0-9]{1,}$/', $option->value ) ) {
+                /**
+                 * Numbers only when nothing is lost: identifiers such as a NIF, a RIB or a phone number
+                 * ("000016001234567", 20-digit RIB, "0555…") keep their leading zeros and all their digits.
+                 */
+                if ( preg_match( '/^[0-9]{1,}$/', $option->value ) && (string) (int) $option->value === (string) $option->value ) {
                     $option->value = (int) $option->value;
-                } elseif ( preg_match( '/^[0-9]{1,}\.[0-9]{1,}$/', $option->value ) ) {
+                } elseif ( preg_match( '/^[0-9]{1,}\.[0-9]{1,}$/', $option->value ) && preg_match( '/^0[0-9]/', $option->value ) !== 1 && strlen( $option->value ) <= 15 ) {
                     $option->value = (float) $option->value;
                 } else {
                     $option->value = $option->value;

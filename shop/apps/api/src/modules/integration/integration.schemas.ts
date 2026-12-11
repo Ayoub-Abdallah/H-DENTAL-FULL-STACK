@@ -81,3 +81,29 @@ export const hideOthersSchema = z.object({
   hideEmptyCategories: z.boolean().default(true),
 });
 export type HideOthersDto = z.infer<typeof hideOthersSchema>;
+
+/** Products the POS keeps: everything else that the POS does not manage is deleted for good. */
+export const purgeOthersSchema = z.object({
+  keepSkus: z.array(text(80).min(1)).max(5000),
+});
+export type PurgeOthersDto = z.infer<typeof purgeOthersSchema>;
+
+const optionalText = (max: number) => z.string().trim().max(max).optional();
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => v === '' || /^https:\/\//.test(v), 'https:// link expected')
+  .optional();
+
+/** Shop settings managed from the POS: prices shown or not, contact details, social links. */
+export const shopSettingsSchema = z.object({
+  show_prices: z.boolean().optional(),
+  contact_phone: optionalText(60),
+  contact_email: optionalText(120),
+  contact_address: optionalText(300),
+  facebook_url: optionalUrl,
+  instagram_url: optionalUrl,
+  youtube_url: optionalUrl,
+});
+export type ShopSettingsDto = z.infer<typeof shopSettingsSchema>;

@@ -12,7 +12,11 @@ export const PUBLIC_SETTINGS = [
   'facebook_url',
   'instagram_url',
   'youtube_url',
+  'show_prices',
 ] as const;
+
+/** Prices shown on the shop (set from the POS). Cached a few seconds: every page asks for it. */
+let showPricesCache: { value: boolean; at: number } | null = null;
 
 @Injectable()
 export class SettingsService {
@@ -29,7 +33,17 @@ export class SettingsService {
     return Number.isFinite(n) ? n : fallback;
   }
 
+  /** False when the POS hides prices on the shop ("prix sur demande"). */
+  async showPrices(): Promise<boolean> {
+    if (showPricesCache && Date.now() - showPricesCache.at < 10_000) return showPricesCache.value;
+    const row = await this.db.first<{ value: string }>('SELECT value FROM settings WHERE key = ?', ['show_prices']);
+    const value = row?.value !== '0';
+    showPricesCache = { value, at: Date.now() };
+    return value;
+  }
+
   async update(values: Record<string, string>): Promise<void> {
+    if ('show_prices' in values) showPricesCache = null;
     await this.db.batch(
       Object.entries(values).map(([k, v]) =>
         this.db.prepare(

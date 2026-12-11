@@ -102,7 +102,7 @@ class StockInsightService
                 'status' => $this->statusFor( $quantity, $threshold ),
                 'ratio' => $this->fillRatio( $quantity, $threshold ),
                 'cost' => (float) $unitQuantity->cogs,
-                'sale_price' => (float) $unitQuantity->sale_price,
+                'sale_price' => app( CatalogService::class )->counterPrice( $unitQuantity ),
                 'value' => round( max( 0, $quantity ) * (float) $unitQuantity->cogs, 2 ),
                 'thumbnail' => $unitQuantity->preview_url ?: null,
             ];

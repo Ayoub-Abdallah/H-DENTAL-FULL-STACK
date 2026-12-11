@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { AuthGuard, CurrentUser } from '../../common/auth/guards.js';
 import type { AuthUser } from '../../common/auth/jwt.service.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
+import { withoutPrice } from '../../common/mappers.js';
+import { SettingsService } from '../../common/settings.service.js';
 import { CatalogService, type ProductQuery } from './catalog.service.js';
 
 const reviewSchema = z.object({
@@ -12,7 +14,10 @@ const reviewSchema = z.object({
 
 @Controller()
 export class CatalogController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly settings: SettingsService,
+  ) {}
 
   @Get('categories')
   categories() {
@@ -30,13 +35,20 @@ export class CatalogController {
   }
 
   @Get('products')
-  products(@Query() query: ProductQuery) {
-    return this.catalog.products(query);
+  async products(@Query() query: ProductQuery) {
+    if (await this.settings.showPrices()) return this.catalog.products(query);
+
+    // Prices hidden: no price, and no sorting or filtering that would reveal them.
+    const sort = query.sort === 'price_asc' || query.sort === 'price_desc' ? undefined : query.sort;
+    const list = await this.catalog.products({ ...query, sort, min: undefined, max: undefined });
+    return { ...list, items: list.items.map(withoutPrice), priceRange: { min: 0, max: 0 } };
   }
 
   @Get('products/:slug')
-  product(@Param('slug') slug: string) {
-    return this.catalog.productBySlug(slug);
+  async product(@Param('slug') slug: string) {
+    const product = await this.catalog.productBySlug(slug);
+    if (await this.settings.showPrices()) return product;
+    return { ...withoutPrice(product), related: product.related.map(withoutPrice) };
   }
 
   @Post('products/:id/reviews')
@@ -50,7 +62,9 @@ export class CatalogController {
   }
 
   @Get('search/suggest')
-  suggest(@Query('q') q = '') {
-    return this.catalog.suggest(String(q).slice(0, 100));
+  async suggest(@Query('q') q = '') {
+    const result = await this.catalog.suggest(String(q).slice(0, 100));
+    if (await this.settings.showPrices()) return result;
+    return { ...result, products: result.products.map(withoutPrice) };
   }
 }

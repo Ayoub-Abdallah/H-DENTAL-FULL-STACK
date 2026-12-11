@@ -106,7 +106,7 @@ export function ProductCard({ product, className }: { product: Product; classNam
         </div>
         <div className="mt-2.5 mb-3.5 flex flex-wrap items-baseline gap-x-2">
           <Price amount={product.price} className="font-display text-[20px] font-bold tracking-[-0.01em] text-primary-600" />
-          {product.compareAtPrice && product.compareAtPrice > product.price && (
+          {product.price !== null && product.compareAtPrice && product.compareAtPrice > product.price && (
             <Price amount={product.compareAtPrice} className="text-[13px] text-subtle line-through" />
           )}
         </div>

@@ -74,7 +74,7 @@
                             <tr>
                                 <th class="w-10"><input type="checkbox" class="w-4 h-4 accent-[#0f5ffd]" :checked="allVisibleSelected" :indeterminate.prop="selected.length > 0 && ! allVisibleSelected" aria-label="Tout sélectionner" @change="toggleAll"></th>
                                 <th>Produit</th>
-                                <th class="num">Prix</th>
+                                <th class="num">Prix en ligne</th>
                                 <th class="num">Stock</th>
                                 <th>État en ligne</th>
                                 <th class="text-center">Sur la boutique</th>
@@ -104,7 +104,11 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="num">{{ money( row.price ) }}</td>
+                                <td class="num">
+                                    <div v-if="row.needs_retail" class="text-[#e0590a] font-semibold text-[13px]" title="Le prix de détail sera demandé à la publication">À définir</div>
+                                    <div v-else class="font-semibold">{{ money( row.price ) }}</div>
+                                    <div class="hd-cell-sub">Gros {{ money( row.wholesale_price ) }}</div>
+                                </td>
                                 <td class="num"><span :class="{ 'text-[#e0590a] font-semibold': row.stock <= 0 }">{{ number( row.stock ) }}</span></td>
                                 <td>
                                     <span class="hd-badge sm" :class="stateOf( row ).color" :title="row.push_error || ''"><i :class="stateOf( row ).icon"></i> {{ stateOf( row ).label }}</span>
@@ -222,6 +226,25 @@
                 </div>
             </template>
         </template>
+
+        <hd-modal v-model="priceDialog.open" title="Prix de détail pour la boutique" subtitle="Le comptoir vend au prix de gros ; la boutique en ligne affiche le prix de détail." icon="la-tags" tone="blue" size="md">
+            <p class="text-[14px] mb-3">Indiquez le prix affiché en ligne pour {{ priceDialog.rows.length > 1 ? 'ces produits' : 'ce produit' }}. Il est enregistré sur la fiche produit et servira aux prochaines publications.</p>
+            <table class="hd-table">
+                <thead><tr><th>Produit</th><th class="num">Prix de gros</th><th class="num w-[150px]">Prix de détail *</th></tr></thead>
+                <tbody>
+                    <tr v-for="row of priceDialog.rows" :key="row.id">
+                        <td><div class="font-semibold">{{ row.name }}</div><div class="hd-cell-sub">Réf. {{ row.web_sku }}</div></td>
+                        <td class="num">{{ money( row.wholesale_price ) }}</td>
+                        <td class="num"><div class="hd-input-group"><input type="number" min="0" step="any" class="hd-input sm text-right" v-model.number="priceDialog.prices[ row.id ]" :aria-label="'Prix de détail de ' + row.name" /><span class="hd-input-suffix">DA</span></div></td>
+                    </tr>
+                </tbody>
+            </table>
+            <p class="hd-help mt-3">Pour vendre en ligne au même prix qu'au comptoir, saisissez le prix de gros.</p>
+            <template #footer>
+                <button type="button" class="hd-btn" @click="priceDialog.open = false">Annuler</button>
+                <button type="button" class="hd-btn primary" :disabled="publishing || priceDialog.rows.some( row => ! ( Number( priceDialog.prices[ row.id ] ) > 0 ) )" @click="confirmPrices"><i class="las la-globe"></i> Enregistrer et publier</button>
+            </template>
+        </hd-modal>
     </div>
 </template>
 <script lang="ts">
@@ -230,11 +253,12 @@ import HdStatTile from './components/HdStatTile.vue';
 import HdProductPicker from './components/HdProductPicker.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdActionMenu from './components/HdActionMenu.vue';
+import HdModal from './components/HdModal.vue';
 import { api, url, money, number, relativeTime, notifyError, notifySuccess, errorMessage, confirmAction, status, webListingStates, webBadges } from './shared';
 
 export default {
     name: 'hd-webshop-products',
-    components: { HdPageHeader, HdStatTile, HdProductPicker, HdSpinner, HdActionMenu },
+    components: { HdPageHeader, HdStatTile, HdProductPicker, HdSpinner, HdActionMenu, HdModal },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         return {
@@ -251,6 +275,7 @@ export default {
             selected: [] as number[],
             pushing: false,
             publishing: false,
+            priceDialog: { open: false, ids: [] as number[], rows: [] as any[], prices: {} as Record<number, number | null> },
             savingCategories: false,
             translatingCategories: false,
             matchRows: [] as any[],
@@ -300,7 +325,8 @@ export default {
         menuItems() {
             return [
                 { label: 'Publier tous les produits en vente', icon: 'la-globe', action: () => this.onMenu( 'publish-all' ) },
-                { label: 'Masquer en ligne ce qui ne vient pas du POS', icon: 'la-eye-slash', tone: 'danger', action: () => this.onMenu( 'hide-others' ) },
+                { label: 'Masquer en ligne ce qui ne vient pas du POS', icon: 'la-eye-slash', action: () => this.onMenu( 'hide-others' ) },
+                { label: 'Supprimer définitivement ce qui ne vient pas du POS', icon: 'la-trash', tone: 'danger', action: () => this.onMenu( 'purge-others' ) },
             ];
         },
         linkedCount() {
@@ -382,10 +408,18 @@ export default {
             await this.publish( [ row.id ], ! row.published );
             row.busy = false;
         },
-        async publish( ids: number[], published: boolean ) {
+        async publish( ids: number[], published: boolean, prices: Record<number, number> | null = null ) {
+            /**
+             * Products without an online price: ask for it before publishing.
+             */
+            const missing = published && ! prices ? this.rows.filter( row => ids.includes( row.id ) && row.needs_retail ) : [];
+            if ( missing.length ) {
+                this.priceDialog = { open: true, ids, rows: missing, prices: Object.fromEntries( missing.map( row => [ row.id, null ] ) ) };
+                return;
+            }
             this.publishing = true;
             try {
-                const result = await api( 'post', url( '/api/hdental/webshop/catalog/publish' ), { ids, published } );
+                const result = await api( 'post', url( '/api/hdental/webshop/catalog/publish' ), { ids, published, prices: prices || undefined } );
                 result.data?.sync?.error ? notifyError( { message: result.message } ) : notifySuccess( result.message );
                 this.selected = [];
                 await this.load();
@@ -394,6 +428,11 @@ export default {
             } finally {
                 this.publishing = false;
             }
+        },
+        async confirmPrices() {
+            const prices = Object.fromEntries( Object.entries( this.priceDialog.prices ).map( ( [ id, price ] ) => [ id, Number( price ) ] ) );
+            this.priceDialog.open = false;
+            await this.publish( this.priceDialog.ids, true, prices );
         },
         async push() {
             this.pushing = true;
@@ -424,6 +463,18 @@ export default {
                 }
                 try {
                     const result = await api( 'post', url( '/api/hdental/webshop/catalog/hide-others' ) );
+                    notifySuccess( result.message );
+                    this.load();
+                } catch ( error ) {
+                    notifyError( error );
+                }
+            }
+            if ( value === 'purge-others' ) {
+                if ( ! await confirmAction( 'Supprimer le catalogue de démonstration', 'Tous les produits de la boutique qui ne sont pas envoyés par le POS (catalogue de démonstration, anciens articles) seront supprimés définitivement, avec leurs photos, avis et favoris, ainsi que les catégories et marques restées vides. Les produits du POS et l\'historique des commandes sont conservés. Cette action est irréversible.', { confirmLabel: 'Supprimer définitivement', tone: 'danger' } ) ) {
+                    return;
+                }
+                try {
+                    const result = await api( 'post', url( '/api/hdental/webshop/catalog/purge-others' ) );
                     notifySuccess( result.message );
                     this.load();
                 } catch ( error ) {

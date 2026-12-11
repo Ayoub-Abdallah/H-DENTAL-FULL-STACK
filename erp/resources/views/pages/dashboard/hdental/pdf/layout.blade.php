@@ -57,7 +57,8 @@
         @if( $company['nif'] ) · NIF : {{ $company['nif'] }} @endif
         @if( $company['nis'] ) · NIS : {{ $company['nis'] }} @endif
         @if( $company['ai'] ) · AI : {{ $company['ai'] }} @endif
-        @if( $company['rib'] ) <br>{{ $company['bank'] ? $company['bank'] . ' — ' : '' }}RIB : {{ $company['rib'] }} @endif
+        @if( ! empty( $company['agrement'] ) ) · Agrément : {{ $company['agrement'] }} @endif
+        @if( $company['rib'] || ! empty( $company['ccp'] ) ) <br>@if( $company['rib'] ){{ $company['bank'] ? $company['bank'] . ' — ' : '' }}RIB : {{ $company['rib'] }}@endif @if( ! empty( $company['ccp'] ) ){{ $company['rib'] ? ' · ' : '' }}CCP : {{ $company['ccp'] }}@endif @endif
         @if( $company['footer'] ) <br>{{ $company['footer'] }} @endif
     </div>
 
@@ -70,6 +71,9 @@
             <td>
                 <div class="company-name">{{ $company['name'] }}</div>
                 <div class="company-activity">{{ $company['activity'] }}</div>
+                @if( ! empty( $company['legal_form'] ) || ! empty( $company['capital'] ) )
+                    <div class="company-lines">{{ $company['legal_form'] ?? '' }}@if( ! empty( $company['capital'] ) ){{ ! empty( $company['legal_form'] ) ? ' au capital de ' : 'Capital social : ' }}{{ $company['capital'] }}@endif</div>
+                @endif
                 <div class="company-lines">
                     @if( $company['address'] ){{ $company['address'] }}@if( $company['city'] ), {{ $company['city'] }}@endif<br>@endif
                     @if( $company['phone'] )Tél : {{ $company['phone'] }}@if( $company['phone2'] ) / {{ $company['phone2'] }}@endif @endif

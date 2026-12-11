@@ -233,6 +233,20 @@ class OverviewController extends DashboardController
 
         $this->logger->log( 'updated', 'settings', __( 'Informations de la société et des documents mises à jour' ) );
 
+        /**
+         * The online shop shows the same contact details: sent right away when it is connected
+         * (otherwise the minute synchronisation sends them).
+         */
+        $shop = app( \App\Services\HDental\WebShopService::class );
+
+        if ( $shop->isEnabled() ) {
+            try {
+                $shop->pushShopSettings();
+            } catch ( \Throwable ) {
+                // retried by the minute synchronisation
+            }
+        }
+
         return $this->success( __( 'Paramètres de la société enregistrés.' ) );
     }
 

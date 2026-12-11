@@ -7,7 +7,7 @@
                 <template #actions>
                     <button type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/bl/' + note.id )"><i class="las la-file-pdf text-[#dc2626]"></i> BL PDF</button>
                     <button type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/bl/' + note.id + '?sans_prix=1' )"><i class="las la-file-pdf"></i> BL sans prix</button>
-                    <a v-if="note.status === 'draft'" :href="links.edit" class="hd-btn"><i class="las la-pen"></i> Modifier</a>
+                    <a v-if="note.editable && note.can_edit" :href="links.edit" class="hd-btn"><i class="las la-pen"></i> Modifier</a>
                 </template>
             </hd-page-header>
 
@@ -44,6 +44,20 @@
                         </div>
                     </div>
                     <div v-if="note.notes" class="hd-card p-6 text-sm"><div class="hd-label">Observations</div><p class="whitespace-pre-line">{{ note.notes }}</p></div>
+
+                    <div v-if="note.revisions && note.revisions.length" class="hd-card p-6">
+                        <h2 class="hd-card-title mb-3 flex items-center gap-2"><i class="las la-history text-xl text-[#f0600a]"></i> Historique des modifications</h2>
+                        <ol class="flex flex-col gap-3">
+                            <li v-for="revision of note.revisions" :key="revision.id" class="rounded-xl border border-[#e8edf7] p-4">
+                                <div class="flex items-center justify-between gap-3 flex-wrap">
+                                    <span class="font-semibold hd-navy">Modification n° {{ revision.revision }}</span>
+                                    <span class="text-[13px] hd-muted">{{ date( revision.date, true ) }} · {{ revision.author || '—' }}</span>
+                                </div>
+                                <p class="text-[14px] mt-1">{{ revision.reason }}</p>
+                                <p class="text-[13px] hd-muted mt-1">Valeur livrée : {{ money( revision.total_before ) }} → <strong class="text-[#0b56f0]">{{ money( revision.total_after ) }}</strong><template v-if="revision.linked && revision.linked.invoice"> · facture {{ revision.linked.invoice }} mise à jour</template></p>
+                            </li>
+                        </ol>
+                    </div>
                 </div>
 
                 <div class="xl:col-span-4 flex flex-col gap-5">

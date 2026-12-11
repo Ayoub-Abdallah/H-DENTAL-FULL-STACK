@@ -6,15 +6,20 @@ import { siteUrl } from '../../common/request.js';
 import { toInt } from '../../common/util.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { MAX_UPLOAD_BYTES, MediaService } from '../media/media.service.js';
+import { SettingsService } from '../../common/settings.service.js';
 import { IntegrationService } from './integration.service.js';
 import { PosKeyGuard } from './pos-key.guard.js';
 import {
   catalogSchema,
   hideOthersSchema,
+  purgeOthersSchema,
+  shopSettingsSchema,
   statusSchema,
   stockSchema,
   type CatalogDto,
   type HideOthersDto,
+  type PurgeOthersDto,
+  type ShopSettingsDto,
   type StatusDto,
   type StockDto,
 } from './integration.schemas.js';
@@ -27,7 +32,35 @@ export class IntegrationController {
     private readonly integration: IntegrationService,
     private readonly notifier: NotifierService,
     private readonly media: MediaService,
+    private readonly settings: SettingsService,
   ) {}
+
+  /** Shop settings managed from the POS. */
+  @Get('shop-settings')
+  async shopSettings() {
+    const all = await this.settings.all();
+    return {
+      show_prices: all.show_prices !== '0',
+      contact_phone: all.contact_phone ?? '',
+      contact_email: all.contact_email ?? '',
+      contact_address: all.contact_address ?? '',
+      facebook_url: all.facebook_url ?? '',
+      instagram_url: all.instagram_url ?? '',
+      youtube_url: all.youtube_url ?? '',
+    };
+  }
+
+  @Post('shop-settings')
+  @HttpCode(200)
+  async saveShopSettings(@Body(new ZodPipe(shopSettingsSchema)) dto: ShopSettingsDto) {
+    const values: Record<string, string> = {};
+    for (const [key, value] of Object.entries(dto)) {
+      if (value === undefined) continue;
+      values[key] = typeof value === 'boolean' ? (value ? '1' : '0') : value;
+    }
+    if (Object.keys(values).length) await this.settings.update(values);
+    return this.shopSettings();
+  }
 
   @Get('ping')
   ping() {
@@ -78,6 +111,13 @@ export class IntegrationController {
   @HttpCode(200)
   hideOthers(@Body(new ZodPipe(hideOthersSchema)) dto: HideOthersDto) {
     return this.integration.hideOthers(dto);
+  }
+
+  /** Deletes for good the products the POS does not manage (demo catalogue), with their photos. */
+  @Post('catalog/purge-others')
+  @HttpCode(200)
+  purgeOthers(@Body(new ZodPipe(purgeOthersSchema)) dto: PurgeOthersDto) {
+    return this.integration.purgeOthers(dto, (key) => this.media.delete(key));
   }
 
   /** Product photo sent by the POS as the raw request body; returns the R2 key to use in `images`. */

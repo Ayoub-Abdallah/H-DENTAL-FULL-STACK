@@ -22,10 +22,11 @@ interface OrderLike {
   shipping: { country: string; wilaya: string; commune: string | null; address: string };
   paymentMethod: 'cod' | 'bank_transfer';
   notes: string | null;
-  subtotal: number;
-  shippingFee: number;
-  total: number;
-  items: { name: string; sku: string; quantity: number; unitPrice: number; lineTotal: number }[];
+  subtotal: number | null;
+  shippingFee: number | null;
+  total: number | null;
+  pricesHidden?: boolean;
+  items: { name: string; sku: string; quantity: number; unitPrice: number | null; lineTotal: number | null }[];
 }
 
 const C = {
@@ -43,10 +44,10 @@ const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const group = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-const money = (n: number, l: Locale) => `${group(n)}\u00a0${l === 'ar' ? 'د.ج' : 'DA'}`;
+const money = (n: number | null, l: Locale) => `${group(n ?? 0)}\u00a0${l === 'ar' ? 'د.ج' : 'DA'}`;
 /** Keeps numbers, references and Latin text in reading order inside Arabic e-mails. */
 const ltr = (html: string, wrap = false) => `<span dir="ltr" style="unicode-bidi:embed${wrap ? '' : ';white-space:nowrap'}">${html}</span>`;
-const m = (n: number, l: Locale) => ltr(money(n, l));
+const m = (n: number | null, l: Locale) => ltr(money(n, l));
 
 const STATUS: Record<Locale, Record<string, string>> = {
   fr: { pending: 'En attente', confirmed: 'Confirmée', processing: 'En préparation', shipped: 'Expédiée', delivered: 'Livrée', cancelled: 'Annulée' },
@@ -81,6 +82,7 @@ const T = {
     qty: 'Qté',
     total: 'Total',
     subtotal: 'Sous-total',
+    pricesOnRequest: 'Les prix et le total vous seront confirmés par notre équipe.',
     shipping: 'Livraison',
     free: 'Gratuite',
     shipTo: 'Livraison à',
@@ -110,6 +112,7 @@ const T = {
     qty: 'الكمية',
     total: 'المجموع',
     subtotal: 'المجموع الفرعي',
+    pricesOnRequest: 'سيؤكد لكم فريقنا الأسعار والمبلغ الإجمالي.',
     shipping: 'التوصيل',
     free: 'مجاني',
     shipTo: 'التوصيل إلى',
@@ -139,6 +142,7 @@ const T = {
     qty: 'Qty',
     total: 'Total',
     subtotal: 'Subtotal',
+    pricesOnRequest: 'Our team will confirm the prices and the total with you.',
     shipping: 'Shipping',
     free: 'Free',
     shipTo: 'Ship to',
@@ -207,6 +211,7 @@ export function passwordChangedEmail(l: Locale, brand: BrandInfo, name: string):
 
 function orderTable(l: Locale, o: OrderLike): { html: string; text: string } {
   const t = T[l];
+  if (o.pricesHidden || o.total === null) return quantitiesTable(l, o);
   const end = l === 'ar' ? 'left' : 'right';
   const rows = o.items
     .map(
@@ -228,6 +233,25 @@ ${line(t.subtotal, m(o.subtotal, l))}${line(t.shipping, o.shippingFee ? m(o.ship
   const text =
     o.items.map((i) => `- ${i.name} (${i.sku}) x${i.quantity}: ${money(i.lineTotal, l)}`).join('\n') +
     `\n${t.subtotal}: ${money(o.subtotal, l)}\n${t.shipping}: ${o.shippingFee ? money(o.shippingFee, l) : t.free}\n${t.total}: ${money(o.total, l)}`;
+  return { html, text };
+}
+
+/** Order lines without amounts (the shop hides its prices: the team confirms them by phone). */
+function quantitiesTable(l: Locale, o: OrderLike): { html: string; text: string } {
+  const t = T[l];
+  const end = l === 'ar' ? 'left' : 'right';
+  const rows = o.items
+    .map(
+      (i) => `<tr>
+  <td style="padding:12px 0;border-bottom:1px solid ${C.line}"><b style="color:${C.navy}">${esc(i.name)}</b><br><span style="font-size:12px;color:${C.muted}">${ltr(esc(i.sku))}</span></td>
+  <td style="padding:12px 0;border-bottom:1px solid ${C.line};text-align:${end};white-space:nowrap">× ${i.quantity}</td></tr>`,
+    )
+    .join('');
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;font-size:14px">
+${rows}
+<tr><td colspan="2" style="padding:12px 0 0;color:${C.muted}">${esc(t.pricesOnRequest)}</td></tr>
+</table>`;
+  const text = o.items.map((i) => `- ${i.name} (${i.sku}) x${i.quantity}`).join('\n') + `\n${t.pricesOnRequest}`;
   return { html, text };
 }
 

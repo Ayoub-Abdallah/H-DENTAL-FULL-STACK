@@ -35,6 +35,28 @@
                 </div>
 
                 <div class="hd-card p-6">
+                    <h2 class="hd-card-title mb-1"><i class="las la-store"></i> Affichage sur la boutique</h2>
+                    <p class="hd-card-subtitle mb-4">Géré depuis le POS et envoyé au site à l'enregistrement.</p>
+                    <div class="flex flex-col gap-4">
+                        <hd-switch v-model="form.show_prices" label="Afficher les prix sur la boutique" help="Désactivé : le site affiche « Prix sur demande », le panier et les e-mails ne montrent aucun montant, et l'assistant ne donne pas de prix. Les commandes arrivent quand même au POS avec leurs prix."></hd-switch>
+                        <div class="rounded-xl border border-[#e3ebff] bg-[#f7f9ff] px-4 py-3 text-[13px]">
+                            <div class="font-semibold hd-navy mb-1">Coordonnées affichées sur le site</div>
+                            <div class="hd-kv"><span>Téléphone</span><span>{{ settings.shop_contact.contact_phone || '—' }}</span></div>
+                            <div class="hd-kv"><span>E-mail</span><span>{{ settings.shop_contact.contact_email || '—' }}</span></div>
+                            <div class="hd-kv"><span>Adresse</span><span class="text-right">{{ settings.shop_contact.contact_address || '—' }}</span></div>
+                            <p class="hd-help mt-1">Reprises de <a :href="url( '/dashboard/parametres/societe' )" class="hd-link">Paramètres › Société</a> : modifiez-les là-bas, le site suit.</p>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div><label class="hd-label" for="fb">Page Facebook</label><input id="fb" class="hd-input" v-model.trim="form.facebook_url" placeholder="https://facebook.com/…" /></div>
+                            <div><label class="hd-label" for="ig">Instagram</label><input id="ig" class="hd-input" v-model.trim="form.instagram_url" placeholder="https://instagram.com/…" /></div>
+                            <div><label class="hd-label" for="yt">YouTube</label><input id="yt" class="hd-input" v-model.trim="form.youtube_url" placeholder="https://youtube.com/…" /></div>
+                        </div>
+                        <p class="hd-help -mt-2">Laissez vide pour ne pas afficher l'icône sur le site.</p>
+                        <div v-if="settings.shop_settings_error" class="rounded-xl border border-[#fde2c4] bg-[#fff8f0] px-3.5 py-2.5 text-[13px] text-[#9a4a00]">{{ settings.shop_settings_error }}</div>
+                    </div>
+                </div>
+
+                <div class="hd-card p-6">
                     <h2 class="hd-card-title mb-1"><i class="las la-terminal"></i> Configuration côté boutique</h2>
                     <p class="hd-card-subtitle mb-4">À faire une fois sur le projet de la boutique (Cloudflare Workers).</p>
                     <ol class="flex flex-col gap-4 text-[13.5px]">
@@ -143,7 +165,16 @@ export default {
         async load() {
             try {
                 this.settings = await api( 'get', url( '/api/hdental/webshop/settings' ) );
-                this.form = { url: this.settings.url, api_key: '', enabled: this.settings.enabled, push_stock: this.settings.push_stock };
+                this.form = {
+                    url: this.settings.url,
+                    api_key: '',
+                    enabled: this.settings.enabled,
+                    push_stock: this.settings.push_stock,
+                    show_prices: this.settings.show_prices,
+                    facebook_url: this.settings.facebook_url,
+                    instagram_url: this.settings.instagram_url,
+                    youtube_url: this.settings.youtube_url,
+                };
             } catch ( error ) {
                 notifyError( error );
             }

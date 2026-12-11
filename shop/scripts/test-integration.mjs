@@ -186,6 +186,37 @@ const keepSkus = before.map((p) => p.sku);
 const noop = await call('/api/integration/catalog/hide-others', { method: 'POST', body: { keepSkus, hideEmptyCategories: false } });
 assert(noop.status === 200 && noop.json.hidden === 0, 'hide-others keeps every product listed in keepSkus');
 
+// Purge: only products the POS does not manage and that are not kept are deleted for good
+const all = (await call('/api/integration/products')).json;
+const keepAll = await call('/api/integration/catalog/purge-others', { method: 'POST', body: { keepSkus: all.map((p) => p.sku) } });
+assert(keepAll.status === 200 && keepAll.json.products === 0, 'purge-others deletes nothing that is kept');
+const demo = all.find((p) => !p.posManaged);
+if (demo) {
+  const purge = await call('/api/integration/catalog/purge-others', { method: 'POST', body: { keepSkus: all.filter((p) => p.sku !== demo.sku).map((p) => p.sku) } });
+  const remaining = (await call('/api/integration/products')).json;
+  assert(purge.status === 200 && purge.json.products === 1 && !remaining.some((p) => p.sku === demo.sku), `purge-others deletes a demo product for good (${demo.sku})`);
+  assert(remaining.some((p) => p.sku === sku), 'purge-others never deletes a product managed by the POS');
+} else {
+  console.log('  (no demo product left to purge in this database)');
+}
+
+// Prices hidden on the shop from the POS
+const settingsBefore = await call('/api/integration/shop-settings');
+assert(settingsBefore.status === 200 && typeof settingsBefore.json.show_prices === 'boolean', 'the POS reads the shop settings');
+const hide = await call('/api/integration/shop-settings', { method: 'POST', body: { show_prices: false } });
+assert(hide.status === 200 && hide.json.show_prices === false, 'the POS hides the prices on the shop');
+const publicSettings = await call('/api/settings', { auth: false });
+assert(publicSettings.json.show_prices === '0', 'the storefront knows prices are hidden');
+const noPrices = await call('/api/products?limit=5', { auth: false });
+assert(noPrices.json.items.length > 0 && noPrices.json.items.every((p) => p.price === null && p.priceHidden === true), 'public products come without prices');
+const maskedQuote = await call('/api/cart/quote', { method: 'POST', auth: false, body: { items: [{ productId: noPrices.json.items[0].id, quantity: 1 }], country: 'DZ' } });
+assert(maskedQuote.status === 200 && maskedQuote.json.total === null, 'the cart quote hides the amounts');
+const badLink = await call('/api/integration/shop-settings', { method: 'POST', body: { facebook_url: 'javascript:alert(1)' } });
+assert(badLink.status === 400, 'only https links are accepted for social pages');
+const show = await call('/api/integration/shop-settings', { method: 'POST', body: { show_prices: settingsBefore.json.show_prices } });
+const withPrices = await call('/api/products?limit=5', { auth: false });
+assert(show.status === 200 && (!settingsBefore.json.show_prices || withPrices.json.items.every((p) => typeof p.price === 'number')), 'prices come back when the POS shows them again');
+
 // Clean up: the test category and brand stay hidden
 const cleanup = await call('/api/integration/catalog', {
   method: 'POST',

@@ -16,6 +16,8 @@ use App\Http\Controllers\Dashboard\HDental\PosController;
 use App\Http\Controllers\Dashboard\HDental\PurchasesController;
 use App\Http\Controllers\Dashboard\HDental\QuotesController;
 use App\Http\Controllers\Dashboard\HDental\SalesController;
+use App\Http\Controllers\Dashboard\HDental\AccessController;
+use App\Http\Controllers\Dashboard\HDental\RolesController;
 use App\Http\Controllers\Dashboard\HDental\StaffController;
 use App\Http\Controllers\Dashboard\HDental\StockController;
 use App\Http\Controllers\Dashboard\HDental\StockMovementsController;
@@ -110,6 +112,7 @@ Route::prefix( 'hdental' )->group( function () {
     Route::get( 'delivery-notes/{deliveryNote}', [ DeliveryNotesController::class, 'show' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.read.delivery-notes' ) );
     Route::post( 'delivery-notes', [ DeliveryNotesController::class, 'store' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.delivery-notes' ) );
     Route::put( 'delivery-notes/{deliveryNote}', [ DeliveryNotesController::class, 'update' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.delivery-notes' ) );
+    Route::post( 'delivery-notes/{deliveryNote}/revision-preview', [ DeliveryNotesController::class, 'revisionPreview' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.delivery-notes' ) );
     Route::post( 'delivery-notes/{deliveryNote}/validate', [ DeliveryNotesController::class, 'validateDelivery' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.delivery-notes' ) );
     Route::post( 'delivery-notes/{deliveryNote}/cancel', [ DeliveryNotesController::class, 'cancel' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.delivery-notes' ) );
     Route::post( 'delivery-notes/invoice', [ DeliveryNotesController::class, 'invoice' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
@@ -119,6 +122,8 @@ Route::prefix( 'hdental' )->group( function () {
     Route::get( 'invoices/{order}', [ InvoicesController::class, 'show' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.read.invoices' ) );
     Route::post( 'invoices', [ InvoicesController::class, 'store' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
     Route::post( 'invoices/{order}/register', [ InvoicesController::class, 'register' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.create.invoices' ) );
+    Route::put( 'invoices/{order}', [ InvoicesController::class, 'revise' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.invoices' ) );
+    Route::post( 'invoices/{order}/revision-preview', [ InvoicesController::class, 'revisionPreview' ] )->whereNumber( 'order' )->middleware( NsRestrictMiddleware::arguments( 'hdental.update.invoices' ) );
     Route::post( 'invoices/{order}/payments', [ InvoicesController::class, 'addPayment' ] )->middleware( NsRestrictMiddleware::arguments( 'nexopos.make-payment.orders' ) );
     Route::get( 'payments', [ InvoicesController::class, 'payments' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.read.invoices' ) );
 
@@ -154,6 +159,13 @@ Route::prefix( 'hdental' )->group( function () {
 
     Route::get( 'reports/sales', [ OverviewController::class, 'salesReport' ] )->middleware( NsRestrictMiddleware::arguments( 'nexopos.reports.sales' ) );
 
+    Route::get( 'access', [ AccessController::class, 'index' ] )->middleware( NsRestrictMiddleware::arguments( 'manage.options' ) );
+    Route::post( 'access/session', [ AccessController::class, 'saveSession' ] )->middleware( NsRestrictMiddleware::arguments( 'manage.options' ) );
+    Route::get( 'roles', [ RolesController::class, 'index' ] )->middleware( NsRestrictMiddleware::arguments( 'read.roles' ) );
+    Route::post( 'roles', [ RolesController::class, 'store' ] )->middleware( NsRestrictMiddleware::arguments( 'create.roles' ) );
+    Route::put( 'roles/{role}', [ RolesController::class, 'update' ] )->whereNumber( 'role' )->middleware( NsRestrictMiddleware::arguments( 'update.roles' ) );
+    Route::put( 'roles/{role}/permissions', [ RolesController::class, 'permissions' ] )->whereNumber( 'role' )->middleware( NsRestrictMiddleware::arguments( 'update.roles' ) );
+    Route::delete( 'roles/{role}', [ RolesController::class, 'destroy' ] )->whereNumber( 'role' )->middleware( NsRestrictMiddleware::arguments( 'delete.roles' ) );
     Route::get( 'staff', [ StaffController::class, 'index' ] )->middleware( NsRestrictMiddleware::arguments( 'read.users' ) );
     Route::post( 'staff', [ StaffController::class, 'store' ] )->middleware( NsRestrictMiddleware::arguments( 'create.users' ) );
     Route::put( 'staff/{user}', [ StaffController::class, 'update' ] )->middleware( NsRestrictMiddleware::arguments( 'update.users' ) );
@@ -189,6 +201,7 @@ Route::prefix( 'hdental' )->group( function () {
         Route::post( 'webshop/catalog/publish', [ WebCatalogController::class, 'publish' ] );
         Route::post( 'webshop/catalog/push', [ WebCatalogController::class, 'push' ] );
         Route::post( 'webshop/catalog/hide-others', [ WebCatalogController::class, 'hideOthers' ] );
+        Route::post( 'webshop/catalog/purge-others', [ WebCatalogController::class, 'purgeOthers' ] );
         Route::post( 'webshop/catalog/categories', [ WebCatalogController::class, 'saveCategories' ] );
         Route::post( 'webshop/catalog/categories/translate', [ WebCatalogController::class, 'translateCategories' ] );
     } );

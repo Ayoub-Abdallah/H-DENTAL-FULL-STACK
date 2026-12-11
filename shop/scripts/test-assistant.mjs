@@ -166,12 +166,30 @@ await promptFor('ch7al ?');
 await promptFor('w ta3 ?');
 assert(inArabicLetters(await promptFor('3andkom ?')), 'three very short arabizi messages are still answered in Arabic letters');
 
+// The order details must come from the customer: an invented phone number is refused
+script.push(
+  [{ functionCall: { name: 'create_order_request', args: { customer_name: 'Dr Test Assistant', phone: '0555 55 55 55', wilaya: 'Oran', address: '12 rue des Tests', items: [{ reference: sample.sku, quantity: 2 }] } } }],
+  [{ text: 'Quel est votre numéro de téléphone ?' }],
+);
+await chat('/message', { method: 'POST', body: { token, message: 'Je suis Dr Test Assistant, livrez au 12 rue des Tests à Oran, je confirme', language: 'fr' } });
+const invented = lastFunctionResponse();
+assert(invented.created === false && /téléphone|numéro/.test(invented.error), 'an order with a phone number the customer never wrote is refused');
+const system4 = geminiRequests[geminiRequests.length - 1].systemInstruction.parts[0].text;
+assert(system4.includes("N'invente JAMAIS une information sur le client") && system4.includes('created=true'), 'the prompt forbids invented customer details and early confirmations');
+
+script.push(
+  [{ functionCall: { name: 'create_order_request', args: { customer_name: 'Dr Test Assistant', phone: '0555555555', wilaya: 'Oran', address: '12 rue des Tests', items: [{ reference: sample.sku, quantity: 2 }] } } }],
+  [{ text: 'Ce numéro ne semble pas valide.' }],
+);
+await chat('/message', { method: 'POST', body: { token, message: 'Mon numéro est 0555555555', language: 'fr' } });
+assert(lastFunctionResponse().created === false && /valide/.test(lastFunctionResponse().error), 'a fake number like 0555555555 is refused');
+
 // Order taken by the assistant = a real shop order
 script.push(
   [{ functionCall: { name: 'create_order_request', args: { customer_name: 'Dr Test Assistant', phone: '0550 12 34 56', wilaya: 'Oran', address: '12 rue des Tests', items: [{ reference: sample.sku, quantity: 2 }] } } }],
   [{ text: 'Votre commande est enregistrée.' }],
 );
-const ordered = await chat('/message', { method: 'POST', body: { token, message: 'Je confirme la commande', language: 'fr' } });
+const ordered = await chat('/message', { method: 'POST', body: { token, message: 'Pardon, mon numéro : 0550.12.34.56. Je confirme la commande', language: 'fr' } });
 const created = lastFunctionResponse();
 assert(ordered.status === 200 && created.created === true && /^HD-/.test(created.number), `the assistant creates a real shop order (${created.number})`);
 const feed = await call(`/api/integration/orders?updated_since=${encodeURIComponent(new Date(Date.now() - 120_000).toISOString().slice(0, 19).replace('T', ' '))}&limit=100`);

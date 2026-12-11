@@ -124,7 +124,7 @@ export default {
                 { key: 'threshold', label: 'Seuil min.', align: 'right' },
                 { key: 'level', label: 'Niveau' },
                 { key: 'cost', label: 'Prix d\'achat', align: 'right' },
-                { key: 'sale_price', label: 'Prix de vente', align: 'right' },
+                { key: 'sale_price', label: 'Prix de gros', align: 'right' },
                 { key: 'value', label: 'Valeur', align: 'right' },
                 { key: 'status', label: 'État' },
             ],

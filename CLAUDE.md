@@ -16,6 +16,17 @@ A fix made here must also land in the source repository (or the next snapshot ov
 - The assistant runs on the shop Worker (Gemini). The POS only manages it: settings, knowledge base, inbox, replies.
 - **Only one POS may sync with the live shop.** Since 2026-12-09 that is the client's Windows POS. The developer's Docker POS has the shop sync off (`hd_webshop_enabled = no`); keep it off.
 
+## Business rules worth knowing
+
+- **Invoices are edited in place** (`InvoiceRevisionService`): same number, stock moves by differences, payment status follows, money received beyond a lower total becomes an avoir (`hdental_returns`, refund or customer credit), a correction journal (`hdental_invoice_revision`) keeps the ledger balanced, linked BLs follow. History in `hdental_document_revisions`. Invoices with product returns (NexoPOS refunds) cannot be edited.
+- **Validated BLs are edited** via `DeliveryNoteService::revise`: stock by differences; an invoiced BL updates its invoice (`update_invoice`); a BL delivering an invoice can exceed it only by updating the invoice.
+- **Prices**: counter (POS, quotes, BL, invoices) = `wholesale_price`; shop = `sale_price` (retail). `CatalogService::counterPrice()`. Publishing online asks for the retail price when it equals the wholesale one and is not confirmed (`hdental_web_listings.retail_confirmed`).
+- **Shop settings from the POS** (`WebShopService::pushShopSettings`, shop `POST /api/integration/shop-settings`): `show_prices` (prices on request everywhere on the site, e-mails and assistant), contact details from Paramètres › Société, social links. Demo catalogue removal: shop `POST /api/integration/catalog/purge-others` (done live on 2026-12-11).
+- **Assistant orders** need a phone number the customer actually wrote (or WhatsApp), plausible (no 0555555555), and a name/address given by the customer (`customerDetailsError` in shop `assistant.tools.ts` and POS `AssistantTools.php`).
+- **Roles & permissions**: `/dashboard/parametres/roles` (`RolePermissionService`), Administrateur always keeps every right.
+- **Sessions**: Paramètres › Connexion & réseau (`hd_session_mode` stay / inactivity / close, `ApplySessionPreferencesMiddleware`).
+- NexoPOS options keep leading zeros now (`Options::decodeOptionValue`): NIF, NIS, RIB, phones.
+
 ## Windows desktop POS (`erp/desktop/`)
 
 Electron app bundling PHP 8.4 NTS (4 `php-cgi` workers on 9101–9104), MariaDB 11.8 (127.0.0.1:3307) and nginx (port 8900, open to the local network). No Docker, no XAMPP.
@@ -54,7 +65,7 @@ Troubleshooting:
 - **Start error / white page**: read `logs\desktop.log` first (it logs each step and the last answer of `/sign-in`), then `storage\logs\laravel-*.log` and `logs\php-errors.log`.
 - **Port already used** (another MariaDB/XAMPP on 3307, or 8900 taken): the log says which. Ports are constants at the top of `services.js`.
 - **Antivirus quarantine** of `php-cgi.exe` / `mariadbd.exe`: allow `C:\Program Files\H Dental POS`.
-- **Other PCs can't connect**: same network? The firewall rule `H Dental POS` exists (`netsh advfirewall firewall show rule name="H Dental POS"`)? Main PC awake? Use the address from the tray (`http://<pc-name>:8900`). Sign-in on other PCs relies on `SANCTUM_STATEFUL_DOMAINS` containing `*:8900`.
+- **Other PCs can't connect**: same network? The firewall rule `H Dental POS` exists (`netsh advfirewall firewall show rule name="H Dental POS"`; the app checks it every minute, warns at start and re-creates it from the tray › « Autoriser l'accès réseau », with administrator approval)? Main PC awake? Use the address from the tray or Paramètres › Connexion & réseau (`network.json` in ProgramData, written every minute). Sign-in on other PCs relies on `SANCTUM_STATEFUL_DOMAINS` containing `*:8900`.
 - **Shop sync failing**: POS → Boutique en ligne → Connexion shows the last error in French. A 503 `INTEGRATION_DISABLED` means the shop has no `POS_API_KEY` secret.
 - **Check an install without the UI**: `"C:\Program Files\H Dental POS\H Dental POS.exe" --smoke-test`, then read `C:\ProgramData\H Dental POS\smoke-test.json`.
 - **Laravel cache paths**: don't set `APP_*_CACHE` env vars to `C:\…` paths; Laravel treats them as relative. Caches stay in `pos\bootstrap\cache`.

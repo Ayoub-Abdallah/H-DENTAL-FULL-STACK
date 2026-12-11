@@ -4,6 +4,7 @@ namespace App\Services\HDental\Assistant;
 
 use App\Models\HDental\ChatConversation;
 use App\Models\HDental\ChatDemand;
+use App\Models\HDental\ChatMessage;
 use App\Models\HDental\KbArticle;
 use App\Models\HDental\WebOrder;
 use App\Models\Product;
@@ -442,6 +443,156 @@ class AssistantTools
     }
 
     /**
+     * A phone number in local Algerian form (0XXXXXXXXX), whatever way it was written (+213, spaces, dots,
+     * Arabic-Indic digits).
+     */
+    public static function localPhone( string $text ): string
+    {
+        $text = strtr( $text, [ '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9' ] );
+        $digits = preg_replace( '/\D/', '', $text );
+
+        if ( str_starts_with( $digits, '00213' ) ) {
+            return '0' . substr( $digits, 5 );
+        }
+
+        if ( str_starts_with( $digits, '213' ) && strlen( $digits ) >= 11 ) {
+            return '0' . substr( $digits, 3 );
+        }
+
+        return $digits;
+    }
+
+    /**
+     * A real-looking Algerian number: mobile 05/06/07 + 8 digits or landline, not 0555555555 or 0123456789.
+     */
+    public static function isPlausiblePhone( string $local ): bool
+    {
+        if ( preg_match( '/^0[5-7]\d{8}$/', $local ) !== 1 && preg_match( '/^0[1-4]\d{7,8}$/', $local ) !== 1 ) {
+            return false;
+        }
+
+        if ( preg_match( '/^(\d)\1+$/', substr( $local, 2 ) ) === 1 ) {
+            return false;
+        }
+
+        return ! str_contains( '0123456789012', substr( $local, 1 ) ) && ! str_contains( '9876543210987', substr( $local, 1 ) );
+    }
+
+    /**
+     * Phone numbers the customer wrote (local form).
+     *
+     * @param  array<int, string> $messages
+     * @return array<int, string>
+     */
+    public static function phonesWritten( array $messages ): array
+    {
+        $found = [];
+
+        foreach ( $messages as $message ) {
+            $message = strtr( $message, [ '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9' ] );
+            preg_match_all( '/(?:\+|00)?\d[\d\s.\-()\/]{6,22}\d/', $message, $matches );
+
+            foreach ( $matches[ 0 ] as $match ) {
+                $local = self::localPhone( $match );
+
+                if ( strlen( $local ) >= 9 ) {
+                    $found[] = $local;
+                }
+            }
+        }
+
+        return array_values( array_unique( $found ) );
+    }
+
+    /**
+     * True when one word (3+ letters) of the value appears in what the customer wrote.
+     *
+     * @param array<int, string> $messages
+     */
+    public static function writtenByCustomer( string $value, array $messages ): bool
+    {
+        $fold = fn( string $text ) => mb_strtolower( Str::ascii( $text ) );
+        $words = array_filter(
+            preg_split( '/[^\p{L}\p{N}]+/u', $fold( $value ) ) ?: [],
+            fn( $word ) => mb_strlen( $word ) >= 3 && ! in_array( $word, [ 'docteur', 'cabinet', 'clinique', 'rue', 'cite', 'wilaya' ], true )
+        );
+
+        if ( empty( $words ) ) {
+            return true;
+        }
+
+        $written = $fold( implode( ' ', $messages ) );
+
+        foreach ( $words as $word ) {
+            if ( str_contains( $written, $word ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The order details must come from the customer, never from the model (same rules as the assistant
+     * hosted with the shop). Returns what to ask for, or null.
+     *
+     * @param array<string, mixed> $args
+     */
+    public function customerDetailsError( array $args, bool $creating ): ?string
+    {
+        $written = ChatMessage::where( 'conversation_id', $this->conversation->id )
+            ->where( 'role', ChatMessage::ROLE_USER )
+            ->pluck( 'content' )
+            ->map( fn( $text ) => (string) $text )
+            ->toArray();
+        $arabicScript = collect( $written )->contains( fn( $text ) => preg_match( '/\p{Arabic}/u', $text ) === 1 );
+        $phoneArg = trim( (string) ( $args[ 'phone' ] ?? '' ) );
+
+        if ( $creating || $phoneArg !== '' ) {
+            $phone = self::localPhone( $phoneArg );
+            $known = self::phonesWritten( $written );
+
+            if ( $this->conversation->contact_phone ) {
+                $known[] = self::localPhone( (string) $this->conversation->contact_phone );
+            }
+
+            if ( $phone === '' ) {
+                return 'Le client n\'a pas encore donné son numéro de téléphone : demande-le-lui avant d\'enregistrer la commande. N\'invente jamais de numéro.';
+            }
+
+            if ( ! in_array( $phone, $known, true ) ) {
+                return 'Ce numéro n\'a pas été écrit par le client dans cette conversation : demande-lui son numéro de téléphone. N\'invente jamais de numéro et ne prétends pas le connaître.';
+            }
+
+            if ( ! self::isPlausiblePhone( $phone ) ) {
+                return 'Le numéro donné ne ressemble pas à un numéro algérien valide (ex. 05 55 12 34 56) : redemande-le au client.';
+            }
+        }
+
+        $name = trim( (string) ( $args[ 'customer_name' ] ?? '' ) );
+
+        if ( $creating && $name === '' ) {
+            return 'Demande au client son nom (ou celui du cabinet) avant d\'enregistrer la commande.';
+        }
+
+        if ( $name !== '' && ! $arabicScript && $this->conversation->contact_name !== $name && ! self::writtenByCustomer( $name, $written ) ) {
+            return 'Ce nom n\'a pas été donné par le client dans la conversation : demande-lui son nom. N\'invente jamais d\'information.';
+        }
+
+        $address = trim( (string) ( $args[ 'address' ] ?? '' ) );
+
+        if ( $creating && ( $address === '' || trim( (string) ( $args[ 'wilaya' ] ?? '' ) ) === '' ) ) {
+            return 'Demande au client sa wilaya et son adresse de livraison avant d\'enregistrer la commande.';
+        }
+
+        if ( $address !== '' && ! $arabicScript && ! self::writtenByCustomer( $address, $written ) ) {
+            return 'Cette adresse n\'a pas été donnée par le client : demande-lui son adresse de livraison. N\'invente jamais d\'information.';
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed> $args
      * @return array<string, mixed>
      */
@@ -467,11 +618,11 @@ class AssistantTools
             return [ 'created' => false, 'error' => 'Aucun produit valide. Vérifie les références avec search_products.', 'unknown_references' => $missing ];
         }
 
-        $phone = trim( (string) ( $args[ 'phone' ] ?? '' ) );
-
-        if ( strlen( preg_replace( '/\D/', '', $phone ) ) < 9 ) {
-            return [ 'created' => false, 'error' => 'Numéro de téléphone invalide : redemande-le au client.' ];
+        if ( $error = $this->customerDetailsError( $args, true ) ) {
+            return [ 'created' => false, 'error' => $error ];
         }
+
+        $phone = self::localPhone( (string) ( $args[ 'phone' ] ?? '' ) );
 
         $subtotal = round( collect( $lines )->sum( 'line_total' ), 2 );
         $source = $this->conversation->channel === ChatConversation::CHANNEL_WHATSAPP ? WebOrder::SOURCE_WHATSAPP : WebOrder::SOURCE_ASSISTANT;
@@ -538,12 +689,12 @@ class AssistantTools
 
         $changes = [];
 
-        if ( isset( $args[ 'phone' ] ) && trim( (string) $args[ 'phone' ] ) !== '' ) {
-            if ( strlen( preg_replace( '/\D/', '', (string) $args[ 'phone' ] ) ) < 9 ) {
-                return [ 'updated' => false, 'error' => 'Numéro de téléphone invalide : redemande-le au client.' ];
-            }
+        if ( $error = $this->customerDetailsError( $args, false ) ) {
+            return [ 'updated' => false, 'error' => $error ];
+        }
 
-            $order->phone = trim( (string) $args[ 'phone' ] );
+        if ( isset( $args[ 'phone' ] ) && trim( (string) $args[ 'phone' ] ) !== '' ) {
+            $order->phone = self::localPhone( (string) $args[ 'phone' ] );
             $changes[] = 'téléphone';
         }
 

@@ -26,7 +26,8 @@ export default {
             items: [
                 { title: 'Société & documents', description: 'Raison sociale, coordonnées, RC/NIF/NIS/AI, RIB, TVA, numérotation et mentions des PDF.', icon: 'la-building', tone: 'blue', url: url( '/dashboard/parametres/societe' ) },
                 { title: 'Utilisateurs', description: 'Comptes de connexion des administrateurs et vendeurs.', icon: 'la-user-shield', tone: 'indigo', url: url( '/dashboard/parametres/utilisateurs' ) },
-                { title: 'Rôles & permissions', description: 'Droits des rôles Administrateur et Vendeur.', icon: 'la-key', tone: 'purple', url: url( '/dashboard/users/roles/permissions-manager' ) },
+                { title: 'Rôles & permissions', description: 'Créez des rôles et cochez, pour chacun, ce qu\'il peut voir, créer, modifier ou supprimer.', icon: 'la-key', tone: 'purple', url: url( '/dashboard/parametres/roles' ) },
+                { title: 'Connexion & réseau', description: 'Rester connecté ou déconnexion automatique, et ouverture du POS depuis les autres postes du réseau (adresses, QR code, étapes).', icon: 'la-network-wired', tone: 'green', url: url( '/dashboard/parametres/acces' ) },
                 { title: 'Modes de paiement', description: 'Espèces, virement bancaire, chèque, compte client.', icon: 'la-money-check-alt', tone: 'green', url: url( '/dashboard/orders/payments-types' ) },
                 { title: 'Types de clients', description: 'Dentistes, cabinets, cliniques, laboratoires.', icon: 'la-user-tag', tone: 'orange', url: url( '/dashboard/customers/groups' ) },
                 { title: 'Historique des opérations', description: 'Journal de toutes les actions effectuées sur la plateforme.', icon: 'la-history', tone: 'red', url: url( '/dashboard/parametres/historique' ) },

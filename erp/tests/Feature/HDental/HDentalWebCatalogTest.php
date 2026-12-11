@@ -291,7 +291,7 @@ final class HDentalWebCatalogTest extends TestCase
         $this->assertSame( 'off', $data[ 'web' ][ 'state' ] );
 
         $payload = array_merge( $data, [
-            'units' => collect( $data[ 'units' ] )->map( fn( $unit ) => [ 'unit_id' => $unit[ 'unit_id' ], 'sale_price' => $unit[ 'sale_price' ], 'cost' => $unit[ 'cost' ], 'low_quantity' => $unit[ 'low_quantity' ] ] )->toArray(),
+            'units' => collect( $data[ 'units' ] )->map( fn( $unit ) => [ 'unit_id' => $unit[ 'unit_id' ], 'wholesale_price' => $unit[ 'wholesale_price' ], 'retail_price' => 5200, 'cost' => $unit[ 'cost' ], 'low_quantity' => $unit[ 'low_quantity' ] ] )->toArray(),
             'web' => [ 'published' => true, 'name_en' => 'Universal composite', 'badge' => 'new', 'description_ar' => 'وصف' ],
         ] );
 
@@ -303,6 +303,8 @@ final class HDentalWebCatalogTest extends TestCase
         $this->assertSame( 'new', $listing->badge );
         $this->assertCount( 1, $this->catalogRequests(), 'Saving a published product sends it right away.' );
         $this->assertSame( 'Universal composite', $this->catalogRequests()[ 0 ][ 'products' ][ 0 ][ 'name' ][ 'en' ] );
+        $this->assertSame( 5200, $this->catalogRequests()[ 0 ][ 'products' ][ 0 ][ 'price' ], 'The shop receives the retail price.' );
+        $this->assertTrue( $listing->retail_confirmed );
 
         $shown = $this->getJson( '/api/hdental/products/' . $product->id )->assertOk()->json( 'web' );
         $this->assertTrue( $shown[ 'published' ] );
@@ -322,7 +324,13 @@ final class HDentalWebCatalogTest extends TestCase
         $this->assertTrue( $index->json( 'connected' ) );
         $this->assertNotEmpty( $index->json( 'categories' ) );
 
+        $this->assertTrue( $row[ 'needs_retail' ], 'A product whose online price equals the counter price asks for its retail price.' );
+
         $this->postJson( '/api/hdental/webshop/catalog/publish', [ 'ids' => [ $product->id ], 'published' => true ] )
+            ->assertStatus( 403 )
+            ->assertJsonPath( 'message', 'Indiquez le prix de détail (prix en ligne) de : ' . $product->name . '.' );
+
+        $this->postJson( '/api/hdental/webshop/catalog/publish', [ 'ids' => [ $product->id ], 'published' => true, 'prices' => [ $product->id => 5200 ] ] )
             ->assertOk()
             ->assertJsonPath( 'data.count', 1 )
             ->assertJsonPath( 'data.sync.sent', 1 );

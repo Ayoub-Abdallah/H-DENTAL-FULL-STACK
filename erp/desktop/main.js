@@ -138,6 +138,7 @@ function createTray() {
           click: () => clipboard.writeText(address),
         })),
       },
+      { label: 'Autoriser l\'accès réseau (pare-feu Windows)…', click: allowNetwork },
       { type: 'separator' },
       { label: 'Sauvegarder la base de données…', click: backup },
       { label: 'Ouvrir le dossier des journaux', click: () => shell.openPath(path.join(DATA, 'logs')) },
@@ -151,6 +152,33 @@ function createTray() {
       { label: 'Quitter (arrête le POS sur ce PC)', click: quit },
     ]),
   );
+}
+
+/** Lets the other PCs and tablets of the shop network open the POS (administrator approval). */
+async function allowNetwork() {
+  try {
+    const state = await services.openFirewall();
+    await dialog.showMessageBox({
+      type: state === 'ok' ? 'info' : 'warning',
+      title: 'Accès réseau',
+      message: state === 'ok' ? 'Les autres postes du réseau peuvent ouvrir le POS.' : "L'accès réseau n'a pas pu être autorisé.",
+      detail: state === 'ok'
+        ? `Adresses à ouvrir sur les autres postes :\n${services.networkAddresses().join('\n')}`
+        : "Acceptez la demande d'autorisation de Windows (administrateur), puis réessayez.",
+    });
+  } catch (error) {
+    dialog.showErrorBox('Accès réseau', error.message);
+  }
+}
+
+/** Warns once when the firewall blocks the other PCs (rule removed by an antivirus or a Windows reset). */
+function warnIfNetworkBlocked() {
+  if (services.networkState?.firewall !== 'missing' || !Notification.isSupported()) return;
+  new Notification({
+    title: 'Les autres postes ne peuvent pas se connecter',
+    body: "Le pare-feu Windows bloque l'accès au POS. Clic droit sur l'icône H près de l'horloge › Autoriser l'accès réseau.",
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+  }).show();
 }
 
 async function backup() {
@@ -210,6 +238,8 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
+
+  warnIfNetworkBlocked();
 
   // First launch: start with Windows, so the POS is ready for the shop network after a restart.
   const marker = path.join(DATA, '.autostart-set');

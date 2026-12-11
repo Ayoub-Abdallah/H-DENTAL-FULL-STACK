@@ -63,7 +63,63 @@ class WebShopService
             'last_stock_push_at' => ns()->option->get( 'hd_webshop_last_stock_push_at' ),
             'webhook_url' => ns()->url( '/api/hdental/public/webshop/webhook' ),
             'linked_products' => Product::whereNotNull( 'hd_web_sku' )->count(),
+            'show_prices' => ns()->option->get( 'hd_webshop_show_prices', 'yes' ) === 'yes',
+            'facebook_url' => (string) ns()->option->get( 'hd_webshop_facebook_url', '' ),
+            'instagram_url' => (string) ns()->option->get( 'hd_webshop_instagram_url', '' ),
+            'youtube_url' => (string) ns()->option->get( 'hd_webshop_youtube_url', '' ),
+            'shop_contact' => $this->shopSettingsPayload(),
+            'shop_settings_pushed_at' => ns()->option->get( 'hd_webshop_settings_pushed_at' ),
+            'shop_settings_error' => ns()->option->get( 'hd_webshop_settings_error' ),
         ];
+    }
+
+    /**
+     * Shop settings managed from the POS: prices shown or "on request", contact details of the company
+     * (Paramètres › Société) and social pages.
+     *
+     * @return array<string, mixed>
+     */
+    public function shopSettingsPayload(): array
+    {
+        $company = app( CompanyService::class );
+        $phones = array_filter( [ $company->get( 'hd_company_phone' ), $company->get( 'hd_company_phone2' ) ] );
+
+        return [
+            'show_prices' => ns()->option->get( 'hd_webshop_show_prices', 'yes' ) === 'yes',
+            'contact_phone' => implode( ' / ', $phones ),
+            'contact_email' => (string) $company->get( 'hd_company_email', '' ),
+            'contact_address' => trim( implode( ', ', array_filter( [ $company->get( 'hd_company_address' ), $company->get( 'hd_company_city' ) ] ) ) ),
+            'facebook_url' => (string) ns()->option->get( 'hd_webshop_facebook_url', '' ),
+            'instagram_url' => (string) ns()->option->get( 'hd_webshop_instagram_url', '' ),
+            'youtube_url' => (string) ns()->option->get( 'hd_webshop_youtube_url', '' ),
+        ];
+    }
+
+    /**
+     * Sends the shop settings when they changed since the last successful send (or always with $force).
+     */
+    public function pushShopSettings( bool $force = false ): bool
+    {
+        $payload = $this->shopSettingsPayload();
+        $hash = hash( 'sha256', json_encode( $payload ) );
+
+        if ( ! $force && $hash === ns()->option->get( 'hd_webshop_settings_hash' ) ) {
+            return false;
+        }
+
+        try {
+            $this->client()->post( 'shop-settings', $payload )->throw();
+        } catch ( Throwable $exception ) {
+            ns()->option->set( 'hd_webshop_settings_error', Str::limit( $this->explain( $exception ), 300 ) );
+
+            throw $exception;
+        }
+
+        ns()->option->set( 'hd_webshop_settings_hash', $hash );
+        ns()->option->set( 'hd_webshop_settings_pushed_at', ns()->date->toDateTimeString() );
+        ns()->option->set( 'hd_webshop_settings_error', '' );
+
+        return true;
     }
 
     /**
@@ -74,6 +130,16 @@ class WebShopService
         ns()->option->set( 'hd_webshop_enabled', ! empty( $data[ 'enabled' ] ) ? 'yes' : 'no' );
         ns()->option->set( 'hd_webshop_url', rtrim( trim( (string) ( $data[ 'url' ] ?? '' ) ), '/' ) );
         ns()->option->set( 'hd_webshop_push_stock', ( $data[ 'push_stock' ] ?? true ) ? 'yes' : 'no' );
+
+        if ( array_key_exists( 'show_prices', $data ) ) {
+            ns()->option->set( 'hd_webshop_show_prices', $data[ 'show_prices' ] ? 'yes' : 'no' );
+        }
+
+        foreach ( [ 'facebook_url', 'instagram_url', 'youtube_url' ] as $field ) {
+            if ( array_key_exists( $field, $data ) ) {
+                ns()->option->set( 'hd_webshop_' . $field, trim( (string) $data[ $field ] ) );
+            }
+        }
 
         if ( ! empty( $data[ 'api_key' ] ) ) {
             ns()->option->set( 'hd_webshop_api_key', Crypt::encryptString( trim( (string) $data[ 'api_key' ] ) ) );
@@ -164,6 +230,15 @@ class WebShopService
             [ $summary[ 'orders' ], $summary[ 'new' ] ] = $this->pullOrders();
 
             $summary[ 'catalog' ] = app( WebCatalogService::class )->push();
+
+            /**
+             * Prices shown or not, contact details: sent when they changed (e.g. company settings edited).
+             */
+            try {
+                $summary[ 'settings' ] = $this->pushShopSettings();
+            } catch ( Throwable ) {
+                $summary[ 'settings' ] = null;
+            }
 
             if ( ns()->option->get( 'hd_webshop_push_stock', 'yes' ) === 'yes' ) {
                 $summary[ 'stock' ] = $this->pushStock( $forceStock );

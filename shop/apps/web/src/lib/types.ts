@@ -159,6 +159,7 @@ export type PublicSettings = Record<
   | 'facebook_url'
   | 'instagram_url'
   | 'youtube_url'
+  | 'show_prices'
   | 'password_reset',
   string
 >;

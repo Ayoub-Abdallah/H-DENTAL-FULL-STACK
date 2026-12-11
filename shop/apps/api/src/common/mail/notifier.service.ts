@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { env } from 'cloudflare:workers';
 import { SettingsService } from '../settings.service.js';
+import { withoutOrderPrices } from '../mappers.js';
 import type { Locale } from '../util.js';
 import { MailService } from './mail.service.js';
 import {
@@ -41,14 +42,16 @@ export class NotifierService {
     if (!this.mail.available) return;
     const b = await this.brand(siteUrl);
     const locale = (order.locale as Locale) ?? 'fr';
-    this.queue(order.customer.email, orderConfirmationEmail(locale, b, order, b.bankDetails), b.contactEmail);
+    const forCustomer = (await this.settings.showPrices()) ? order : withoutOrderPrices(order);
+    this.queue(order.customer.email, orderConfirmationEmail(locale, b, forCustomer, b.bankDetails), b.contactEmail);
     this.queue(b.notify, adminNewOrderEmail(b, order, `${siteUrl}/admin/commandes/${order.id}`), order.customer.email ?? undefined);
   }
 
   async orderStatusChanged(order: Order, note: string | undefined, siteUrl: string) {
     if (!this.mail.available || !order.customer.email) return;
     const b = await this.brand(siteUrl);
-    this.queue(order.customer.email, orderStatusEmail((order.locale as Locale) ?? 'fr', b, order, note), b.contactEmail);
+    const forCustomer = (await this.settings.showPrices()) ? order : withoutOrderPrices(order);
+    this.queue(order.customer.email, orderStatusEmail((order.locale as Locale) ?? 'fr', b, forCustomer, note), b.contactEmail);
   }
 
   async contactMessage(m: { name: string; email: string; phone?: string; subject?: string; message: string }, siteUrl: string) {

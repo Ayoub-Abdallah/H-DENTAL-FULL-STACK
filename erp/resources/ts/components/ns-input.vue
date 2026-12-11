@@ -12,13 +12,21 @@
                 {{ field.prefix }}
                 </span>
             </div>
-            <input 
+            <input
                 :name="field.name"
-                :disabled="field.disabled" 
-                v-model="field.value" 
-                :id="field.name" :type="type || field.type || 'text'" 
-                :class="inputClass" class="block w-full sm:text-sm sm:leading-5 h-10" :placeholder="field.placeholder || ''" />
-            <div v-if="field.suffix" class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                :disabled="field.disabled"
+                v-model="field.value"
+                :id="field.name" :type="inputType"
+                :autocomplete="isPassword ? ( field.name === 'password' && ! field.confirm ? 'current-password' : 'new-password' ) : undefined"
+                :class="[ inputClass, isPassword ? 'pr-11' : '' ]" class="block w-full sm:text-sm sm:leading-5 h-10" :placeholder="field.placeholder || ''" />
+            <button v-if="isPassword" type="button" class="ns-password-eye absolute inset-y-0 right-0 px-3 flex items-center"
+                :aria-label="revealed ? __( 'Hide password' ) : __( 'Show password' )"
+                :title="revealed ? __( 'Hide password' ) : __( 'Show password' )"
+                :aria-pressed="revealed"
+                @click="revealed = ! revealed">
+                <i class="las text-xl" :class="revealed ? 'la-eye-slash' : 'la-eye'"></i>
+            </button>
+            <div v-else-if="field.suffix" class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
                 <span class="suffix sm:text-sm sm:leading-5">
                 {{ field.suffix }}
                 </span>
@@ -28,9 +36,12 @@
     </div>
 </template>
 <script>
+import { __ } from '~/libraries/lang';
+
 export default {
     data: () => {
         return {
+            revealed: false,
         }
     },
     mounted() {
@@ -43,6 +54,19 @@ export default {
             }
             return false;
         },
+        /**
+         * Password fields get an eye button to show what was typed.
+         */
+        isPassword() {
+            return ( this.type || this.field.type ) === 'password';
+        },
+        inputType() {
+            if ( this.isPassword ) {
+                return this.revealed ? 'text' : 'password';
+            }
+
+            return this.type || this.field.type || 'text';
+        },
         disabledClass() {
             return this.field.disabled ? 'ns-disabled cursor-not-allowed' : '';
         },
@@ -52,6 +76,9 @@ export default {
         leadClass() {
             return this.leading ? 'pl-8' : 'px-4';
         }
+    },
+    methods: {
+        __,
     },
     props: [ 'placeholder', 'leading', 'type', 'field' ],
 }

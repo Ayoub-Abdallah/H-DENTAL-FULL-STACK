@@ -96,6 +96,16 @@ class PagesController extends DashboardController
         return $this->page( 'hd-staff', __( 'Utilisateurs' ) );
     }
 
+    public function access()
+    {
+        return $this->page( 'hd-access-settings', __( 'Connexion & réseau' ) );
+    }
+
+    public function roles()
+    {
+        return $this->page( 'hd-roles', __( 'Rôles & permissions' ) );
+    }
+
     public function units()
     {
         return $this->page( 'hd-units', __( 'Unités' ) );
@@ -217,6 +227,14 @@ class PagesController extends DashboardController
             'customer_id' => $request->query( 'customer_id' ),
             'quote_id' => $request->query( 'quote_id' ),
             'delivery_note_ids' => array_filter( explode( ',', (string) $request->query( 'delivery_note_ids', '' ) ) ),
+        ] );
+    }
+
+    public function editInvoice( Order $order )
+    {
+        return $this->page( 'hd-document-editor', sprintf( __( 'Modifier la facture %s' ), \App\Models\HDental\Invoice::where( 'order_id', $order->id )->value( 'number' ) ?? $order->code ), '', [
+            'mode' => 'invoice',
+            'id' => $order->id,
         ] );
     }
 
