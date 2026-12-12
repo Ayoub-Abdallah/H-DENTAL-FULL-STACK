@@ -16,7 +16,7 @@
                 @endif
                 @if( ( $totals['tax_rate'] ?? 0 ) > 0 )
                 <tr><td>Total HT</td><td class="num">{{ $money( $totals['total_without_tax'] ) }}</td></tr>
-                <tr><td>TVA {{ rtrim( rtrim( number_format( $totals['tax_rate'], 2, ',', '' ), '0' ), ',' ) }} % (incluse)</td><td class="num">{{ $money( $totals['tax_amount'] ) }}</td></tr>
+                <tr><td>TVA {{ rtrim( rtrim( number_format( $totals['tax_rate'], 2, ',', '' ), '0' ), ',' ) }} %</td><td class="num">{{ $money( $totals['tax_amount'] ) }}</td></tr>
                 @endif
                 <tr class="grand"><td>{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? 'Total TTC' : 'Net à payer' }}</td><td class="num">{{ $money( $totals['total'] ) }}</td></tr>
                 @isset( $totals['paid'] )

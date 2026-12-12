@@ -34,7 +34,7 @@ class CompanyService
             'hd_company_ccp' => '',
             'hd_company_logo' => '',
             'hd_app_logo' => '',
-            'hd_tva_rate' => 0,
+            'hd_tva_rate' => 19,
             'hd_quote_validity_days' => 30,
             'hd_invoice_due_days' => 30,
             'hd_low_stock_default' => 10,
@@ -98,7 +98,7 @@ class CompanyService
 
     public function tvaRate(): float
     {
-        return max( 0, (float) $this->get( 'hd_tva_rate', 0 ) );
+        return max( 0, (float) $this->get( 'hd_tva_rate', 19 ) );
     }
 
     /**

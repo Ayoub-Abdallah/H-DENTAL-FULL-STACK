@@ -23,9 +23,9 @@
             <th>Désignation</th>
             <th class="num" style="width: 50px;">Qté</th>
             <th style="width: 52px;">Unité</th>
-            <th class="num" style="width: 76px;">P.U.</th>
+            <th class="num" style="width: 76px;">P.U.{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' TTC' : '' }}</th>
             <th class="num" style="width: 44px;">Rem.</th>
-            <th class="num" style="width: 86px;">Montant</th>
+            <th class="num" style="width: 86px;">Montant{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' TTC' : '' }}</th>
         </tr>
     </thead>
     <tbody>
