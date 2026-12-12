@@ -2,6 +2,8 @@
   H Dental POS — prepares desktop/bundle for the Windows installer (run on a Windows build machine).
 
     bundle/php      PHP 8.4 (NTS x64) + CA certificates          windows.php.net, curl.se
+                    + Visual C++ runtime DLLs (app-local)         Visual Studio redist on the build machine
+    bundle/vcredist Visual C++ 2015-2022 redistributable (x64)    aka.ms/vs/17/release
     bundle/mariadb  MariaDB 11.8 server and tools                 mariadb.org
     bundle/nginx    nginx web server                              nginx.org
     bundle/pos      the POS (Laravel) with its production dependencies
@@ -40,7 +42,42 @@ if (Test-Path $php) { Remove-Item $php -Recurse -Force }
 Expand-Archive $phpZip -DestinationPath $php
 New-Item -ItemType Directory -Force -Path (Join-Path $php 'extras\ssl') | Out-Null
 Get-File 'https://curl.se/ca/cacert.pem' (Join-Path $php 'extras\ssl\cacert.pem')
-& (Join-Path $php 'php.exe') -v
+
+# Microsoft Visual C++ runtime. The vs17 PHP build refuses to start with an older VCRUNTIME140.dll
+# ("'C:\Windows\SYSTEM32\VCRUNTIME140.dll' 14.0 is not compatible with this PHP build linked with 14.44"),
+# and many client PCs only have the 2015 runtime. Two safeguards:
+#   1. the runtime DLLs next to php.exe / php-cgi.exe (Windows loads the program folder first);
+#   2. the official redistributable, installed by the setup (installer.nsh) and by the app if needed.
+function Get-DllVersion($file) {
+  $info = (Get-Item $file).VersionInfo
+  [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+}
+$crt = $null
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (Test-Path $vswhere) {
+  $crt = & $vswhere -all -products * -property installationPath |
+    ForEach-Object { Get-ChildItem (Join-Path $_ 'VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT\vcruntime140.dll') -ErrorAction SilentlyContinue } |
+    Sort-Object { Get-DllVersion $_.FullName } -Descending |
+    Select-Object -First 1 |
+    ForEach-Object { $_.DirectoryName }
+}
+if ($crt) {
+  Copy-Item (Join-Path $crt '*.dll') $php -Force
+} else {
+  foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll') {
+    $source = Join-Path $env:WINDIR "System32\$dll"
+    if (Test-Path $source) { Copy-Item $source $php -Force }
+  }
+}
+Write-Host "Visual C++ runtime next to PHP: $(Get-DllVersion (Join-Path $php 'vcruntime140.dll')) (from $(if ($crt) { $crt } else { 'System32' }))"
+$vcredist = Join-Path $Out 'vcredist'
+New-Item -ItemType Directory -Force -Path $vcredist | Out-Null
+Get-File 'https://aka.ms/vs/17/release/vc_redist.x64.exe' (Join-Path $vcredist 'vc_redist.x64.exe')
+
+# PHP must start with the runtime shipped next to it, without any warning.
+$phpVersion = (& (Join-Path $php 'php.exe') -n -v 2>&1 | Out-String)
+Write-Host $phpVersion
+if ($LASTEXITCODE -ne 0 -or $phpVersion -match 'not compatible') { throw "PHP does not start with the bundled Visual C++ runtime: $phpVersion" }
 
 # ---------- MariaDB ----------
 $releases = Invoke-RestMethod -Uri "https://downloads.mariadb.org/rest-api/mariadb/$MariaDbSeries/" -Headers @{ 'User-Agent' = 'hdental-pos-build' }

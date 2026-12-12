@@ -45,6 +45,7 @@ class Services {
     this.nginxDir = path.join(this.res, 'nginx');
     this.pos = path.join(this.res, 'pos');
     this.seed = path.join(this.res, 'seed');
+    this.vcRedist = path.join(this.res, 'vcredist', 'vc_redist.x64.exe');
 
     this.dbData = path.join(this.data, 'mysql');
     this.storage = path.join(this.data, 'storage');
@@ -156,22 +157,52 @@ class Services {
     return this.run(this.phpExe, ['artisan', ...args], options);
   }
 
-  /** Long-running process, restarted when it stops unexpectedly. */
-  keep(name, command, args, options = {}) {
+  /**
+   * Long-running process, restarted when it stops unexpectedly. A process that keeps stopping right
+   * after its start (missing runtime, antivirus, port taken) is restarted less and less often
+   * (up to every 30 s) instead of every second, and logged with the end of its output.
+   */
+  keep(name, command, args, options = {}, failures = 0) {
     if (this.stopping) return;
     const logStream = fs.createWriteStream(path.join(this.logDir, `${name}.log`), { flags: 'a' });
     const child = spawn(command, args, { cwd: options.cwd || this.pos, env: options.env || this.env(), windowsHide: true });
+    const startedAt = Date.now();
+    let tail = '';
+    const collect = (d) => {
+      tail = (tail + d).slice(-400);
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
     child.stdout.pipe(logStream);
     child.stderr.pipe(logStream);
     this.children.set(name, child);
-    child.on('exit', (code) => {
-      this.children.delete(name);
-      if (!this.stopping) {
-        this.log(`${name} s'est arrêté (code ${code}), redémarrage…`);
-        setTimeout(() => this.keep(name, command, args, options), 1000);
+    child.on('error', (error) => this.log(`${name} : ${error.message}`));
+    // "close" (not "exit"): the output is read to the end, so the log shows why it stopped.
+    child.on('close', (code) => {
+      if (this.children.get(name) === child) this.children.delete(name);
+      if (this.stopping) return;
+      // php-cgi stops normally after PHP_FCGI_MAX_REQUESTS requests: only quick stops count as failures.
+      const failed = Date.now() - startedAt < 10_000 ? failures + 1 : 0;
+      const delay = failed ? Math.min(30_000, 1000 * 2 ** (failed - 1)) : 1000;
+      if (failed <= 3 || failed % 20 === 0) {
+        const detail = failed && tail.trim() ? ` — ${tail.trim().replace(/\s+/g, ' ')}` : '';
+        this.log(`${name} s'est arrêté (code ${code}), redémarrage dans ${Math.round(delay / 1000)} s…${detail}`);
       }
+      setTimeout(() => this.keep(name, command, args, options, failed), delay);
     });
     return child;
+  }
+
+  /** Resolves when the process has exited, or after timeoutMs. */
+  waitExit(child, timeoutMs) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), timeoutMs);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve(true);
+      });
+    });
   }
 
   // ---------- first launch ----------
@@ -355,6 +386,8 @@ class Services {
       throw new Error(`Le port ${HTTP_PORT} est déjà utilisé par un autre programme. Fermez-le puis relancez H Dental POS.`);
     }
 
+    await this.checkPhp();
+
     if (!this.isInstalled()) await this.firstLaunch();
 
     this.status('Démarrage de la base de données…');
@@ -380,6 +413,44 @@ class Services {
     this.startSchedule();
     await this.writeNetworkState();
     this.status('Prêt.');
+  }
+
+  /**
+   * PHP must start before anything else. The usual failure on client PCs: an old Microsoft Visual C++
+   * runtime in System32 ("VCRUNTIME140.dll 14.0 is not compatible with this PHP build linked with 14.44"),
+   * which makes every PHP worker stop at once and nginx answer 502. The runtime DLLs are shipped next to
+   * php.exe; if PHP still complains, the shipped redistributable is installed (administrator approval).
+   */
+  async checkPhp() {
+    const probe = () =>
+      this.run(this.phpExe, ['-c', this.phpIni, '-v'], { timeoutMs: 60_000 }).then(
+        (out) => (/not compatible with this PHP build/i.test(out) ? out : null),
+        (error) => error.message,
+      );
+    let problem = await probe();
+    if (!problem) return;
+    this.log(`PHP ne démarre pas : ${problem}`);
+
+    const runtime = /VCRUNTIME|not compatible with this PHP build|code 3221225781|code -1073741515/i.test(problem);
+    if (runtime && process.platform === 'win32' && fs.existsSync(this.vcRedist)) {
+      this.status('Installation de Microsoft Visual C++ (nécessaire au POS)…');
+      const command = `Start-Process -FilePath '${this.vcRedist.replace(/'/g, "''")}' -ArgumentList '/install','/quiet','/norestart' -Verb RunAs -Wait`;
+      await this.run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { timeoutMs: 10 * 60_000 }).catch((error) =>
+        this.log(`Visual C++ : ${error.message}`),
+      );
+      problem = await probe();
+      if (!problem) {
+        this.log('Visual C++ installé, PHP démarre.');
+        return;
+      }
+    }
+
+    throw new Error(
+      runtime
+        ? 'PHP ne peut pas démarrer : Microsoft Visual C++ 2015-2022 (x64) est trop ancien sur ce PC.\n' +
+            'Installez la dernière version depuis https://aka.ms/vs/17/release/vc_redist.x64.exe puis relancez H Dental POS.'
+        : `PHP ne peut pas démarrer (antivirus ?). Autorisez le dossier C:\\Program Files\\H Dental POS.\n${problem.slice(0, 300)}`,
+    );
   }
 
   /** Adds or replaces values in the POS configuration kept in ProgramData. */
@@ -455,6 +526,9 @@ class Services {
       if (page && (page.status === 200 || page.status === 302)) return page;
       if (Date.now() - started > timeoutMs) {
         this.log(`Dernière réponse de /sign-in : ${page ? `${page.status} ${page.body.slice(0, 1500)}` : 'aucune'}`);
+        if (page && page.status === 502) {
+          throw new Error('PHP ne répond pas (erreur 502). Consultez logs\\php-9101.log et logs\\desktop.log dans C:\\ProgramData\\H Dental POS.');
+        }
         throw new Error('Le POS ne répond pas. Consultez les journaux dans C:\\ProgramData\\H Dental POS\\logs.');
       }
       await new Promise((r) => setTimeout(r, 700));
@@ -490,11 +564,15 @@ class Services {
     for (const [name, child] of this.children) {
       if (name.startsWith('php-') || name === 'nginx') child.kill();
     }
-    if (this.children.has('mariadb') && fs.existsSync(this.secretsFile)) {
+    const mariadb = this.children.get('mariadb');
+    if (mariadb && fs.existsSync(this.secretsFile)) {
       spawnSync(path.join(this.maria, 'mariadb-admin.exe'), ['-uroot', `-p${this.secrets().rootPassword}`, `-P${DB_PORT}`, '-h127.0.0.1', 'shutdown'], {
         windowsHide: true,
         timeout: 30_000,
       });
+      // Let MariaDB finish writing its files: killing it during the shutdown makes it run a crash
+      // recovery at the next start ("Starting crash recovery from checkpoint" in mariadb.log).
+      if (!(await this.waitExit(mariadb, 60_000))) this.log('MariaDB ne s\'est pas arrêté en 60 s : arrêt forcé.');
     }
     for (const child of this.children.values()) child.kill();
     this.children.clear();

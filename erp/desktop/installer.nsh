@@ -13,6 +13,12 @@
 !macroend
 
 !macro customInstall
+  ; PHP needs a recent Microsoft Visual C++ runtime (14.44+). Many PCs only have the 2015 one, and PHP
+  ; then refuses to start (nginx answers 502). The runtime DLLs also sit next to php.exe; this updates
+  ; the system copy too. Does nothing when a same or newer version is installed.
+  IfFileExists "$INSTDIR\resources\bundle\vcredist\vc_redist.x64.exe" 0 +2
+    nsExec::Exec '"$INSTDIR\resources\bundle\vcredist\vc_redist.x64.exe" /install /quiet /norestart'
+
   ; Data shared by every Windows user of this PC (database, photos, configuration): kept on updates and uninstall.
   ReadEnvStr $0 PROGRAMDATA
   CreateDirectory "$0\H Dental POS"

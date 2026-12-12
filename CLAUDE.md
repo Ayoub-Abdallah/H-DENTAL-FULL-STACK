@@ -64,6 +64,9 @@ Electron app bundling PHP 8.4 NTS (4 `php-cgi` workers on 9101–9104), MariaDB 
 Troubleshooting:
 
 - **Start error / white page**: read `logs\desktop.log` first (it logs each step and the last answer of `/sign-in`), then `storage\logs\laravel-*.log` and `logs\php-errors.log`.
+- **502 Bad Gateway, `php-91xx s'est arrêté` in a loop, `VCRUNTIME140.dll 14.0 is not compatible with this PHP build linked with 14.44`**: the PC's Microsoft Visual C++ runtime is too old for PHP 8.4 (vs17). Since 1.2.1 the runtime DLLs ship next to `php.exe`, the installer runs `bundle\vcredist\vc_redist.x64.exe`, and the app checks PHP at start (installs the redistributable with administrator approval, or shows a clear error). Older installs: install https://aka.ms/vs/17/release/vc_redist.x64.exe and restart the POS.
+- **`Starting crash recovery` in `mariadb.log` at every start**: MariaDB was killed before finishing its shutdown (fixed in 1.2.1: `stop()` waits up to 60 s). Harmless, the data is recovered.
+- **`Aborted connection … 'unauthenticated'` in `mariadb.log`**: the app's port check (`waitForPort`). Harmless.
 - **Port already used** (another MariaDB/XAMPP on 3307, or 8900 taken): the log says which. Ports are constants at the top of `services.js`.
 - **Antivirus quarantine** of `php-cgi.exe` / `mariadbd.exe`: allow `C:\Program Files\H Dental POS`.
 - **Other PCs can't connect**: same network? The firewall rule `H Dental POS` exists (`netsh advfirewall firewall show rule name="H Dental POS"`; the app checks it every minute, warns at start and re-creates it from the tray › « Autoriser l'accès réseau », with administrator approval)? Main PC awake? Use the address from the tray or Paramètres › Connexion & réseau (`network.json` in ProgramData, written every minute). Sign-in on other PCs relies on `SANCTUM_STATEFUL_DOMAINS` containing `*:8900`.
