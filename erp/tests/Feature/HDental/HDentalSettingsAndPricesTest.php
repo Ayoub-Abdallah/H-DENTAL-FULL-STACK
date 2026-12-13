@@ -42,6 +42,13 @@ final class HDentalSettingsAndPricesTest extends TestCase
             $this->markTestSkipped( 'These tests only run against the nexopos_testing database.' );
         }
 
+        /**
+         * These tests check amounts without TVA (HDentalTvaTest covers the TVA added on top).
+         */
+        foreach ( [ 'hd_tva_invoices', 'hd_tva_quotes', 'hd_tva_delivery', 'hd_tva_pos' ] as $key ) {
+            ns()->option->set( $key, 'no' );
+        }
+
         Http::preventStrayRequests();
         Auth::login( $this->admin() );
     }
@@ -293,8 +300,9 @@ final class HDentalSettingsAndPricesTest extends TestCase
         ] )->render();
 
         $this->assertStringContainsString( 'SARL au capital de 1 000 000 DA', $html );
-        $this->assertStringContainsString( 'NIF : 000016001234567', $html );
-        $this->assertStringContainsString( 'NIS : 000116010012345', $html );
+        $this->assertStringContainsString( '<span>NIF</span> 000016001234567', $html );
+        $this->assertStringContainsString( '<span>NIS</span> 000116010012345', $html );
+        $this->assertStringContainsString( '<span>RC</span> ' . CompanyService::PLACEHOLDER_RC, $html, 'Identifiers not typed yet print their format.' );
         $this->assertStringContainsString( 'Agrément : AGR-2026-17', $html );
         $this->assertStringContainsString( 'CCP : 0012345 67', $html );
         $this->assertStringContainsString( 'RIB : 00799999000123456789', $html, 'A 20-digit RIB keeps all its digits.' );

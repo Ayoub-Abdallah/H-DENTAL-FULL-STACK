@@ -80,6 +80,9 @@ class InvoiceRevisionService
         return [
             'total_before' => round( (float) $order->total, 2 ),
             'total_after' => $totals[ 'total' ],
+            'total_without_tax' => $totals[ 'total_without_tax' ],
+            'tax_rate' => $totals[ 'tax_rate' ],
+            'tax_amount' => $totals[ 'tax_amount' ],
             'paid' => $paid,
             'due_after' => max( 0, round( $totals[ 'total' ] - $paid, 2 ) ),
             'give_back' => max( 0, round( $paid - $totals[ 'total' ], 2 ) ),
@@ -271,13 +274,15 @@ class InvoiceRevisionService
     /**
      * @param  Collection<int, array<string, mixed>> $lines
      * @param  array<string, mixed>                  $data
-     * @return array{subtotal: float, discount_type: string, discount_value: float, discount_amount: float, shipping: float, total: float}
+     * @return array{subtotal: float, discount_type: string, discount_value: float, discount_amount: float, shipping: float, total_without_tax: float, tax_rate: float, tax_amount: float, total: float}
      */
     public function totals( Collection $lines, array $data, Order $order ): array
     {
         $discountType = ( $data[ 'discount_type' ] ?? $order->discount_type ?? 'percentage' ) === 'flat' ? 'flat' : 'percentage';
         $discountValue = (float) ( $data[ 'discount_value' ] ?? ( $discountType === 'flat' ? $order->discount : $order->discount_percentage ) ?? 0 );
-        $computed = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue );
+        $tva = app( TvaService::class );
+        $taxRate = $tva->rateFor( TvaService::DOC_INVOICE, $data, $tva->orderRate( $order ) );
+        $computed = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue, $taxRate );
         $shipping = round( max( 0, (float) ( $data[ 'shipping' ] ?? $order->shipping ?? 0 ) ), 2 );
 
         return [
@@ -286,6 +291,9 @@ class InvoiceRevisionService
             'discount_value' => $discountValue,
             'discount_amount' => $computed[ 'discount_amount' ],
             'shipping' => $shipping,
+            'total_without_tax' => $computed[ 'total_without_tax' ],
+            'tax_rate' => $taxRate,
+            'tax_amount' => $computed[ 'tax_amount' ],
             'total' => round( $computed[ 'total' ] + $shipping, 2 ),
         ];
     }
@@ -459,11 +467,12 @@ class InvoiceRevisionService
         $order->discount_percentage = $totals[ 'discount_type' ] === 'percentage' ? $totals[ 'discount_value' ] : 0;
         $order->discount = $totals[ 'discount_amount' ];
         $order->shipping = $totals[ 'shipping' ];
-        $order->total = $totals[ 'total' ];
-        $order->total_without_tax = $totals[ 'subtotal' ];
-        $order->total_with_tax = $totals[ 'subtotal' ];
         $order->total_cogs = max( 0, round( (float) $order->total_cogs + $cogsDelta, 5 ) );
-        $order->save();
+
+        /**
+         * TVA on top (or none) on the new net amount; sets total = HT + TVA + livraison and saves.
+         */
+        app( TvaService::class )->applyToOrder( $order, (float) ( $totals[ 'tax_rate' ] ?? 0 ) );
     }
 
     /**
@@ -750,6 +759,8 @@ class InvoiceRevisionService
             'subtotal' => round( (float) $order->subtotal, 2 ),
             'discount' => round( (float) $order->discount, 2 ),
             'shipping' => round( (float) $order->shipping, 2 ),
+            'tax_rate' => app( TvaService::class )->orderRate( $order ),
+            'tax' => round( (float) ( $order->tax_type === 'exclusive' ? $order->tax_value : 0 ), 2 ),
             'total' => round( (float) $order->total, 2 ),
             'paid' => $this->invoices->amountPaid( $order ),
             'lines' => $order->products->map( fn( OrderProduct $line ) => [

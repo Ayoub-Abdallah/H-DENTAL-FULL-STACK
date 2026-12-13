@@ -88,6 +88,7 @@ class AccessSettingsService
             'port' => $port,
             'hostname' => $state[ 'hostname' ] ?? ( $desktop ? gethostname() : null ),
             'addresses' => $addresses->unique()->values()->toArray(),
+            'lan' => $state[ 'lan' ] ?? $addresses->first( fn( $address ) => (bool) preg_match( '#//(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)#', (string) $address ) ),
             'current' => $current,
             'opened_locally' => $this->isLoopback( $request->getHost() ),
             'firewall' => $state[ 'firewall' ] ?? 'unknown',

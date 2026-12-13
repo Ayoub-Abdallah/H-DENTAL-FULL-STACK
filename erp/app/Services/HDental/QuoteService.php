@@ -50,7 +50,8 @@ class QuoteService
 
             $discountType = ( $data[ 'discount_type' ] ?? 'percentage' ) === 'flat' ? 'flat' : 'percentage';
             $discountValue = (float) ( $data[ 'discount_value' ] ?? 0 );
-            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue );
+            $taxRate = app( TvaService::class )->rateFor( TvaService::DOC_QUOTE, $data, $isNew ? null : (float) $quote->tax_rate );
+            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue, $taxRate );
 
             $issueDate = Carbon::parse( $data[ 'issue_date' ] ?? ns()->date->toDateString() );
             $validUntil = ! empty( $data[ 'valid_until' ] )
@@ -184,6 +185,7 @@ class QuoteService
             'discount_value' => $quote->discount_value,
             'notes' => $quote->notes,
             'terms' => $quote->terms,
+            'apply_tva' => (float) $quote->tax_rate > 0,
             'items' => $quote->items->map( fn( $item ) => [
                 'product_id' => $item->product_id,
                 'unit_quantity_id' => $item->unit_quantity_id,

@@ -34,6 +34,20 @@ Route::middleware( [ NsRestrictMiddleware::arguments( 'hdental.read.invoices' ) 
     Route::get( '/documents/recu/{payment}', [ DocumentsController::class, 'receipt' ] )->name( ns()->routeName( 'hd.documents.receipt' ) );
 } );
 
+/**
+ * Édition virtuelle (application rouge) : BL et factures sans effet sur le stock.
+ */
+Route::middleware( [ NsRestrictMiddleware::arguments( 'hdental.use.virtual-documents' ) ] )->group( function () {
+    Route::get( '/virtuel', [ PagesController::class, 'virtualDocuments' ] )->name( ns()->routeName( 'hd.virtual' ) );
+    Route::get( '/virtuel/nouveau', [ PagesController::class, 'createVirtualDocument' ] )->name( ns()->routeName( 'hd.virtual.create' ) );
+    Route::get( '/virtuel/{document}', [ PagesController::class, 'showVirtualDocument' ] )->whereNumber( 'document' )->name( ns()->routeName( 'hd.virtual.show' ) );
+    Route::get( '/virtuel/{document}/modifier', [ PagesController::class, 'editVirtualDocument' ] )->whereNumber( 'document' )->name( ns()->routeName( 'hd.virtual.edit' ) );
+    Route::get( '/documents/virtuel/{document}', [ \App\Http\Controllers\Dashboard\HDental\VirtualDocumentsController::class, 'pdf' ] )->whereNumber( 'document' )->name( ns()->routeName( 'hd.documents.virtual' ) );
+} );
+
+Route::get( '/parametres/import', [ PagesController::class, 'import' ] )->name( ns()->routeName( 'hd.settings.import' ) );
+Route::get( '/parametres/reinitialisation', [ PagesController::class, 'factoryReset' ] )->name( ns()->routeName( 'hd.settings.reset' ) );
+
 Route::get( '/rapports/ventes', [ PagesController::class, 'salesReport' ] )
     ->middleware( NsRestrictMiddleware::arguments( 'nexopos.reports.sales' ) )
     ->name( ns()->routeName( 'hd.reports.sales' ) );

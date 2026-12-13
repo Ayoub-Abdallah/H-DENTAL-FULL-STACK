@@ -6,11 +6,13 @@
     @if( ! empty( $party['phone'] ) )<div class="muted">Tél : {{ $party['phone'] }}</div>@endif
     @if( ! empty( $party['email'] ) )<div class="muted">{{ $party['email'] }}</div>@endif
     @php
-        $legal = collect( [ 'RC' => $party['rc'] ?? null, 'NIF' => $party['nif'] ?? null, 'NIS' => $party['nis'] ?? null, 'AI' => $party['ai'] ?? null ] )->filter();
+        $legal = collect( [ 'RC' => $party['rc'] ?? null, 'NIF' => $party['nif'] ?? null, 'NIS' => $party['nis'] ?? null, 'AI' => $party['ai'] ?? null ] );
+        $showLegal = ( $legalIds ?? false ) || $legal->filter()->isNotEmpty();
     @endphp
-    @if( $legal->isNotEmpty() )
-        <div class="muted" style="margin-top: 3px; font-size: 8.4px;">
-            @foreach( $legal as $k => $v ){{ $k }} : {{ $v }}@if( ! $loop->last ) · @endif @endforeach
-        </div>
+    @if( $showLegal )
+        <table class="legal-ids" style="margin-top: 4px;">
+            <tr><td><span>RC</span> {{ $legal['RC'] ?: '—' }}</td><td><span>NIF</span> {{ $legal['NIF'] ?: '—' }}</td></tr>
+            <tr><td><span>NIS</span> {{ $legal['NIS'] ?: '—' }}</td><td><span>AI</span> {{ $legal['AI'] ?: '—' }}</td></tr>
+        </table>
     @endif
 </div>

@@ -14,9 +14,13 @@ on:
         description: Release holding pos-data.zip (leave empty for an empty POS)
         default: pos-data
         required: false
+      publish:
+        description: Attach both installers to the release windows-pos-v<version> (direct download links)
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-pos
@@ -94,9 +98,53 @@ jobs:
             throw "Second start failed (exit $($run.ExitCode))"
           }
 
+      - name: Build the virtual edition (red app of the staff)
+        working-directory: erp/desktop
+        shell: pwsh
+        run: |
+          npx electron-builder --win nsis --x64 --publish never --config electron-builder-virtuel.json
+          Get-ChildItem dist-virtuel -Filter *.exe | ForEach-Object { "{0} ({1:N0} MB)" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Install the virtual edition and check it
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $setup = Get-ChildItem erp/desktop/dist-virtuel -Filter 'H-Dental-Virtuel-Setup-*.exe' | Select-Object -First 1
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          $install.WaitForExit()
+          "Installer exit code: $($install.ExitCode)"
+          Start-Sleep -Seconds 3
+          Get-Process 'H Dental Virtuel' -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\H Dental Virtuel\H Dental Virtuel.exe'
+          if (-not (Test-Path $exe)) { throw "Not installed: $exe" }
+          "Installed: $exe"
+
       - uses: actions/upload-artifact@v4
         with:
           name: H-Dental-POS-Windows
           path: erp/desktop/dist/H-Dental-POS-Setup-*.exe
           retention-days: 30
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: H-Dental-Virtuel-Windows
+          path: erp/desktop/dist-virtuel/H-Dental-Virtuel-Setup-*.exe
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Attach the installers to the release
+        if: inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content erp/desktop/package.json -Raw | ConvertFrom-Json).version
+          $tag = "windows-pos-v$version"
+          $files = @(Get-ChildItem erp/desktop/dist -Filter 'H-Dental-POS-Setup-*.exe') + @(Get-ChildItem erp/desktop/dist-virtuel -Filter 'H-Dental-Virtuel-Setup-*.exe')
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "H Dental POS $version" --notes "Installateurs Windows : H Dental POS (PC principal) et H Dental Virtuel (application rouge du personnel)."
+          }
+          gh release upload $tag $files.FullName --clobber --repo "${{ github.repository }}"
+          gh release view $tag --repo "${{ github.repository }}" --json assets --jq '.assets[] | .url'

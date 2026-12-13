@@ -3,7 +3,7 @@
 @section( 'content' )
 <table class="parties">
     <tr>
-        <td style="padding-right: 8px;">@include( 'pages.dashboard.hdental.pdf._party', [ 'label' => 'Facturé à', 'party' => $customer ] )</td>
+        <td style="padding-right: 8px;">@include( 'pages.dashboard.hdental.pdf._party', [ 'label' => 'Facturé à', 'party' => $customer, 'legalIds' => true ] )</td>
         <td style="padding-left: 8px;">
             <div class="card">
                 <div class="card-label">Facture</div>
@@ -24,9 +24,9 @@
             <th>Désignation</th>
             <th class="num" style="width: 50px;">Qté</th>
             <th style="width: 52px;">Unité</th>
-            <th class="num" style="width: 76px;">P.U.{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' TTC' : '' }}</th>
+            <th class="num" style="width: 76px;">P.U.{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' HT' : '' }}</th>
             <th class="num" style="width: 44px;">Rem.</th>
-            <th class="num" style="width: 86px;">Montant{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' TTC' : '' }}</th>
+            <th class="num" style="width: 86px;">Montant{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' HT' : '' }}</th>
         </tr>
     </thead>
     <tbody>

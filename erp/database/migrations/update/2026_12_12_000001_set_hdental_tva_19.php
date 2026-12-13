@@ -5,11 +5,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * H Dental Products — TVA 19 % on factures and devis (Total HT, TVA 19 %, Total TTC).
- *
- * Prices stay the final amounts (TVA included): totals, payments and balances do not change,
- * the documents show how much of the total is TVA. Paramètres › Société › TVA (%) changes the rate.
- * Only an unset or zero rate is changed.
+ * H Dental Products — TVA rate 19 % (Paramètres › Société › TVA). Only an unset or zero rate is changed.
+ * Since 2026-12-13 the TVA is added on top of the HT prices (see TvaService).
  */
 return new class extends Migration
 {

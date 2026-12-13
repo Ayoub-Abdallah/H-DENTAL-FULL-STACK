@@ -26,10 +26,17 @@ class SequenceService
         'reception' => 'hd_prefix_reception',
         'receipt' => 'hd_prefix_receipt',
         'return' => 'hd_prefix_return',
+        'virtual_invoice' => 'hd_prefix_virtual_invoice',
+        'virtual_delivery' => 'hd_prefix_virtual_delivery',
     ];
 
     public function next( string $type, ?int $year = null ): string
     {
+        /**
+         * No document number with a wrong clock (power cut): see ClockGuard.
+         */
+        app( ClockGuard::class )->assertSane();
+
         $year = $year ?? (int) ns()->date->format( 'Y' );
 
         $number = DB::transaction( function () use ( $type, $year ) {

@@ -1,6 +1,6 @@
 <template>
     <div>
-        <hd-page-header title="Devis" subtitle="Propositions commerciales, proformas et suivi de leur statut.">
+        <hd-page-header title="Devis / Proforma" subtitle="Propositions commerciales, proformas et suivi de leur statut.">
             <template #actions>
                 <a :href="links.create" class="hd-btn primary"><i class="las la-plus"></i> Nouveau devis</a>
             </template>

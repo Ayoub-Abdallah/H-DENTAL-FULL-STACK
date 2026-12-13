@@ -47,16 +47,16 @@
     .signatures td { width: 50%; vertical-align: top; padding-right: 10px; }
     .sign-box { border: 1px dashed #9fb4e6; border-radius: 8px; height: 82px; padding: 7px 9px; }
     .sign-label { font-size: 8.5px; font-weight: bold; color: #36406e; }
+    .legal-ids { width: auto; margin-top: 4px; font-size: 8.2px; color: #36406e; }
+    .legal-ids td { padding: 0 12px 1px 0; white-space: nowrap; }
+    .legal-ids span { display: inline-block; min-width: 22px; font-weight: bold; color: #0a0e45; }
     .footer { position: fixed; bottom: -34px; left: 0; right: 0; text-align: center; font-size: 7.6px; color: #6d7a99; border-top: 1px solid #e3e9f8; padding-top: 5px; }
 </style>
 </head>
 <body>
     <div class="footer">
         {{ $company['name'] }}
-        @if( $company['rc'] ) · RC : {{ $company['rc'] }} @endif
         @if( $company['nif'] ) · NIF : {{ $company['nif'] }} @endif
-        @if( $company['nis'] ) · NIS : {{ $company['nis'] }} @endif
-        @if( $company['ai'] ) · AI : {{ $company['ai'] }} @endif
         @if( ! empty( $company['agrement'] ) ) · Agrément : {{ $company['agrement'] }} @endif
         @if( $company['rib'] || ! empty( $company['ccp'] ) ) <br>@if( $company['rib'] ){{ $company['bank'] ? $company['bank'] . ' — ' : '' }}RIB : {{ $company['rib'] }}@endif @if( ! empty( $company['ccp'] ) ){{ $company['rib'] ? ' · ' : '' }}CCP : {{ $company['ccp'] }}@endif @endif
         @if( $company['footer'] ) <br>{{ $company['footer'] }} @endif
@@ -80,6 +80,16 @@
                     @if( $company['email'] ) · {{ $company['email'] }}@endif
                     @if( $company['website'] ) · {{ $company['website'] }}@endif
                 </div>
+                <table class="legal-ids">
+                    <tr>
+                        <td><span>RC</span> {{ $company['rc'] ?: '—' }}</td>
+                        <td><span>NIF</span> {{ $company['nif'] ?: '—' }}</td>
+                    </tr>
+                    <tr>
+                        <td><span>NIS</span> {{ $company['nis'] ?: '—' }}</td>
+                        <td><span>AI</span> {{ $company['ai'] ?: '—' }}</td>
+                    </tr>
+                </table>
             </td>
             <td class="doc-box" style="width: 240px;">
                 <div class="doc-title">{{ $documentTitle }}</div>

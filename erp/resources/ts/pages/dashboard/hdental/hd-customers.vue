@@ -3,6 +3,7 @@
         <hd-page-header title="Clients" subtitle="Dentistes, cabinets, cliniques et laboratoires : chiffre d'affaires et créances.">
             <template #actions>
                 <a :href="url( '/dashboard/rapports/creances' )" class="hd-btn"><i class="las la-file-invoice-dollar"></i> Créances</a>
+                <a :href="url( '/dashboard/parametres/import?type=customers' )" class="hd-btn"><i class="las la-file-excel"></i> Importer (Excel)</a>
                 <button type="button" class="hd-btn primary" @click="edit( null )"><i class="las la-user-plus"></i> Nouveau client</button>
             </template>
         </hd-page-header>

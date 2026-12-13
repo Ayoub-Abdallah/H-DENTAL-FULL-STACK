@@ -41,6 +41,8 @@ class PosController extends DashboardController
             'can_edit_price' => $this->pos->canEditPrice(),
             'can_read_sales' => Gate::allows( 'hdental.read.sales' ),
             'held_count' => HeldSale::count(),
+            'tva_rate' => app( \App\Services\HDental\TvaService::class )->rate(),
+            'tva_default' => app( \App\Services\HDental\TvaService::class )->enabledFor( \App\Services\HDental\TvaService::DOC_POS ),
         ];
     }
 

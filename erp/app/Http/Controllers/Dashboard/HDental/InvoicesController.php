@@ -172,7 +172,7 @@ class InvoicesController extends DashboardController
             'discount' => (float) $order->discount,
             'discount_type' => $order->discount_type,
             'discount_percentage' => (float) $order->discount_percentage,
-            'tax' => app( \App\Services\HDental\DocumentCalculator::class )->taxBreakdown( (float) $order->total ),
+            'tax' => app( \App\Services\HDental\TvaService::class )->orderTotals( $order ),
             'notes' => $invoice->notes ?? $order->note,
             'author' => $order->user->username ?? null,
             'shipping' => (float) $order->shipping,

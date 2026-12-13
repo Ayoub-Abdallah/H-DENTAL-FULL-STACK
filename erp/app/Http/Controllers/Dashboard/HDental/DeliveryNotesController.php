@@ -79,6 +79,8 @@ class DeliveryNotesController extends DashboardController
             'customer' => [ 'id' => $note->customer_id, 'name' => $this->catalog->customerName( $note->customer ) ],
             'delivery_date' => optional( $note->delivery_date )->toDateString(),
             'total' => (float) $note->total,
+            'tax' => $this->deliveries->totals( $note ),
+            'total_ttc' => $this->deliveries->totals( $note )[ 'total' ],
             'items_count' => $note->items_count ?? $note->items()->count(),
             'quote' => $note->quote_id ? [ 'id' => $note->quote_id, 'code' => $note->quote->code ?? null ] : null,
             'invoice' => $invoiceOrderId ? [ 'order_id' => $invoiceOrderId, 'number' => Invoice::where( 'order_id', $invoiceOrderId )->value( 'number' ) ] : null,
@@ -160,6 +162,7 @@ class DeliveryNotesController extends DashboardController
             'quote' => $quote ? [ 'id' => $quote->id, 'code' => $quote->code ] : null,
             'order' => $order ? [ 'id' => $order->id, 'code' => Invoice::where( 'order_id', $order->id )->value( 'number' ) ?? $order->code ] : null,
             'items' => $this->deliveries->linesForSource( $quote, $order, $request->query( 'ignore' ) ? (int) $request->query( 'ignore' ) : null ),
+            'tax_rate' => $quote ? (float) $quote->tax_rate : ( $order ? app( \App\Services\HDental\TvaService::class )->orderRate( $order ) : null ),
         ];
     }
 
@@ -269,6 +272,7 @@ class DeliveryNotesController extends DashboardController
         $invoice = $this->invoices->createFromDeliveryNotes( $request->input( 'delivery_note_ids' ), array_filter( [
             'due_date' => $request->input( 'due_date' ),
             'payments' => $request->input( 'payments', [] ),
+            'apply_tva' => $request->has( 'apply_tva' ) ? $request->boolean( 'apply_tva' ) : null,
         ], fn( $value ) => $value !== null ) );
 
         return $this->success( sprintf( __( 'Facture %s créée.' ), $invoice->number ), [ 'order_id' => $invoice->order_id, 'number' => $invoice->number ] );

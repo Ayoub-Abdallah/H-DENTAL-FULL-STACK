@@ -4,7 +4,8 @@ namespace App\Services\HDental;
 
 /**
  * Computes document lines and totals consistently for devis, BL and
- * factures. Prices are final amounts: the VAT is shown as included.
+ * factures. Prices are HT; the TVA, when the document has it, is added on
+ * top (see TvaService): total = HT − remise + TVA.
  */
 class DocumentCalculator
 {
@@ -28,9 +29,10 @@ class DocumentCalculator
 
     /**
      * @param  array<int, array{quantity: float|int|string, unit_price: float|int|string, discount_percentage?: float|int|string}> $lines
+     * @param  float                                                                                                              $taxRate TVA added on top (0 = none)
      * @return array{subtotal: float, discount_amount: float, total: float, tax_rate: float, tax_amount: float, total_without_tax: float}
      */
-    public function totals( array $lines, string $discountType = 'percentage', float $discountValue = 0 ): array
+    public function totals( array $lines, string $discountType = 'percentage', float $discountValue = 0, float $taxRate = 0 ): array
     {
         $subtotal = $this->round( collect( $lines )->sum( fn( $line ) => $this->lineTotal(
             (float) $line[ 'quantity' ],
@@ -42,32 +44,28 @@ class DocumentCalculator
             ? min( $subtotal, max( 0, $discountValue ) )
             : $this->round( $subtotal * max( 0, min( 100, $discountValue ) ) / 100 );
 
-        $total = $this->round( $subtotal - $discountAmount );
+        $withoutTax = $this->round( $subtotal - $discountAmount );
 
         return array_merge( [
             'subtotal' => $subtotal,
             'discount_amount' => $this->round( $discountAmount ),
-            'total' => $total,
-        ], $this->taxBreakdown( $total ) );
+        ], $this->taxOnTop( $withoutTax, $taxRate ) );
     }
 
     /**
-     * @return array{tax_rate: float, tax_amount: float, total_without_tax: float}
+     * @return array{total_without_tax: float, tax_rate: float, tax_amount: float, total: float}
      */
-    public function taxBreakdown( float $total ): array
+    public function taxOnTop( float $withoutTax, float $rate ): array
     {
-        $rate = $this->company->tvaRate();
-
-        if ( $rate <= 0 ) {
-            return [ 'tax_rate' => 0.0, 'tax_amount' => 0.0, 'total_without_tax' => $this->round( $total ) ];
-        }
-
-        $withoutTax = $this->round( $total / ( 1 + $rate / 100 ) );
+        $withoutTax = $this->round( $withoutTax );
+        $rate = max( 0, $rate );
+        $tax = $rate > 0 ? $this->round( $withoutTax * $rate / 100 ) : 0.0;
 
         return [
-            'tax_rate' => $rate,
-            'tax_amount' => $this->round( $total - $withoutTax ),
             'total_without_tax' => $withoutTax,
+            'tax_rate' => $rate,
+            'tax_amount' => $tax,
+            'total' => $this->round( $withoutTax + $tax ),
         ];
     }
 

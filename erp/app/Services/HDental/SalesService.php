@@ -448,6 +448,15 @@ class SalesService
             }
 
             /**
+             * Lines are HT: a sale with TVA on top gives back the TVA of the returned lines too.
+             */
+            $tvaRate = app( TvaService::class )->orderRate( $order );
+
+            if ( $tvaRate > 0 ) {
+                $returnedValue = round( $returnedValue * ( 1 + $tvaRate / 100 ), 2 );
+            }
+
+            /**
              * Money to give back = what was kept beyond the new total. With "Avoir sur le compte client" NexoPOS
              * credits the customer account with the amount passed as total (it used to receive 0).
              */

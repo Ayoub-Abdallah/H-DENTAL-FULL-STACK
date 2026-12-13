@@ -1000,6 +1000,7 @@ class OrdersService
         )
             ->subtractBy( ( $fields[ 'discount' ] ?? $this->computeDiscountValues( $fields[ 'discount_percentage' ] ?? 0, $subtotal ) ) )
             ->subtractBy( $this->__computeOrderCoupons( $fields, $subtotal ) )
+            ->additionateBy( ( $fields[ 'tax_type' ] ?? null ) === 'exclusive' ? (float) ( $fields[ 'tax_value' ] ?? 0 ) : 0 )
             ->toFloat();
 
         $allowedPaymentsGateways = PaymentType::active()
@@ -1772,6 +1773,31 @@ class OrdersService
     {
         $posVat = ns()->option->get( 'ns_pos_vat' );
         $taxValue = 0;
+
+        /**
+         * H Dental: TVA added on top of the order (tax_type "exclusive" with its own order taxes) while the
+         * NexoPOS VAT settings are off. It is computed on the net amount (products − discount), as at creation,
+         * so payments and returns keep the TVA instead of dropping it.
+         */
+        if ( ! in_array( $posVat, [ 'products_vat', 'flat_vat', 'variable_vat' ] ) && $order->tax_type === 'exclusive' && $order->taxes()->count() > 0 ) {
+            $subTotal = (float) $order->products()->validProducts()->sum( 'total_price' );
+            $discount = $order->discount_type === 'percentage' && (float) $order->discount_percentage > 0
+                ? round( $subTotal * (float) $order->discount_percentage / 100, 2 )
+                : min( $subTotal, (float) $order->discount );
+            $base = max( 0, round( $subTotal - $discount - (float) $order->total_coupons, 2 ) );
+
+            $taxValue = $order->taxes()->get()->map( function ( $tax ) use ( $base ) {
+                $tax->tax_value = round( $base * (float) $tax->rate / 100, 2 );
+                $tax->save();
+
+                return $tax->tax_value;
+            } )->sum();
+
+            $order->tax_value = round( $taxValue, 2 );
+            $order->unsetRelation( 'taxes' );
+
+            return;
+        }
 
         if ( in_array( $posVat, [
             'products_vat',

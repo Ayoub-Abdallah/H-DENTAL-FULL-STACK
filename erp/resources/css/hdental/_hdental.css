@@ -637,6 +637,8 @@
         &:focus-visible { outline: 2px solid var( --hd-brand ); outline-offset: 2px; }
     }
 
+    .hd-row-selected td { background: #f2f7ff !important; }
+
     /* --------------------------------------------------------------
      * Badges & status
      * ------------------------------------------------------------ */

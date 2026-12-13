@@ -180,7 +180,7 @@ class Services {
     // "close" (not "exit"): the output is read to the end, so the log shows why it stopped.
     child.on('close', (code) => {
       if (this.children.get(name) === child) this.children.delete(name);
-      if (this.stopping) return;
+      if (this.stopping || (this.paused && name.startsWith('php-'))) return;
       // php-cgi stops normally after PHP_FCGI_MAX_REQUESTS requests: only quick stops count as failures.
       const failed = Date.now() - startedAt < 10_000 ? failures + 1 : 0;
       const delay = failed ? Math.min(30_000, 1000 * 2 ** (failed - 1)) : 1000;
@@ -412,6 +412,7 @@ class Services {
 
     this.startSchedule();
     await this.writeNetworkState();
+    this.rememberClock();
     this.status('Prêt.');
   }
 
@@ -506,6 +507,7 @@ class Services {
         hostname: os.hostname(),
         port: HTTP_PORT,
         addresses: this.networkAddresses(),
+        lan: this.lanAddress(),
         firewall: firewall || (await this.firewallState()),
         checked_at: new Date().toISOString(),
       };
@@ -548,6 +550,7 @@ class Services {
       }
       try {
         await this.writeNetworkState();
+        this.rememberClock();
       } finally {
         this.scheduleRunning = false;
       }
@@ -599,15 +602,307 @@ class Services {
     return file;
   }
 
-  /** Addresses other PCs of the network use to open the POS. */
+  // ---------- moving to another PC ----------
+
+  /** Windows 10/11 ship bsdtar, which writes and reads .zip archives. */
+  tarExe() {
+    const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    return fs.existsSync(system) ? system : 'tar';
+  }
+
+  appVersion() {
+    try {
+      return require('./package.json').version;
+    } catch {
+      return '0.0.0';
+    }
+  }
+
+  /**
+   * One file holding everything the POS needs on another PC: the whole database (sales, invoices, stock,
+   * customers, users, settings, saved keys), the photos and documents, and the configuration with the
+   * APP_KEY that decrypts the saved keys (shop link, Gemini, WhatsApp).
+   */
+  async exportTransfer(targetFile, onStatus = () => {}) {
+    const work = path.join(this.data, 'tmp', `transfert-${Date.now()}`);
+    fs.mkdirSync(work, { recursive: true });
+    try {
+      onStatus('Export de la base de données…');
+      await this.run(path.join(this.maria, 'mariadb-dump.exe'), [
+        '-uroot',
+        `-p${this.secrets().rootPassword}`,
+        `-P${DB_PORT}`,
+        '-h127.0.0.1',
+        '--single-transaction',
+        '--routines',
+        '--triggers',
+        '--hex-blob',
+        '--default-character-set=utf8mb4',
+        `--result-file=${path.join(work, 'nexopos.sql')}`,
+        'nexopos',
+      ], { timeoutMs: 30 * 60_000 });
+
+      onStatus('Copie des photos et documents…');
+      this.copyDir(path.join(this.storage, 'app'), path.join(work, 'storage', 'app'));
+
+      const env = fs.readFileSync(this.envFile, 'utf8')
+        .split(/\r?\n/)
+        .filter((line) => line && !/^(DB_[A-Z_]+|APP_URL|SESSION_DOMAIN)=/.test(line))
+        .join('\n');
+      fs.writeFileSync(path.join(work, 'pos.env'), env + '\n');
+      fs.writeFileSync(path.join(work, 'manifest.json'), JSON.stringify({
+        type: 'hdental-pos-transfer',
+        version: this.appVersion(),
+        created_at: new Date().toISOString(),
+        from: os.hostname(),
+      }, null, 2));
+
+      onStatus('Création du fichier de transfert…');
+      if (fs.existsSync(targetFile)) fs.rmSync(targetFile, { force: true });
+      await this.run(this.tarExe(), ['-a', '-c', '-f', targetFile, '-C', work, '.'], { cwd: work, timeoutMs: 60 * 60_000 });
+      const size = fs.statSync(targetFile).size;
+      this.log(`Transfert exporté : ${targetFile} (${Math.round(size / 1024 / 1024)} Mo)`);
+      return { file: targetFile, size };
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * Replaces the data of this PC with the content of a transfer file made on the old PC. The current
+   * database is saved first (ProgramData\H Dental POS\backups) and the current photos are kept aside.
+   */
+  async importTransfer(sourceFile, onStatus = () => {}) {
+    const work = path.join(this.data, 'tmp', `restauration-${Date.now()}`);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    fs.mkdirSync(work, { recursive: true });
+    try {
+      onStatus('Lecture du fichier de transfert…');
+      await this.run(this.tarExe(), ['-x', '-f', sourceFile, '-C', work], { cwd: work, timeoutMs: 60 * 60_000 });
+      const manifestFile = path.join(work, 'manifest.json');
+      const dump = path.join(work, 'nexopos.sql');
+      if (!fs.existsSync(manifestFile) || !fs.existsSync(dump)) {
+        throw new Error("Ce fichier n'est pas un transfert H Dental POS (manifest.json ou nexopos.sql manquant).");
+      }
+      const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+      if (manifest.type !== 'hdental-pos-transfer') throw new Error("Ce fichier n'est pas un transfert H Dental POS.");
+      if (this.compareVersions(manifest.version, this.appVersion()) > 0) {
+        throw new Error(`Ce transfert vient de H Dental POS ${manifest.version}, plus récent que la version installée ici (${this.appVersion()}). Installez d'abord la même version ou une plus récente.`);
+      }
+
+      onStatus('Sauvegarde des données actuelles de ce PC…');
+      const safety = await this.backup(path.join(this.data, 'backups')).catch((error) => {
+        this.log(`Sauvegarde avant transfert : ${error.message}`);
+        return null;
+      });
+
+      onStatus('Arrêt du POS pendant le transfert…');
+      this.paused = true;
+      clearInterval(this.scheduleTimer);
+      for (const [name, child] of this.children) {
+        if (name.startsWith('php-')) child.kill();
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+
+      try {
+        onStatus('Import de la base de données…');
+        const { rootPassword, dbPassword } = this.secrets();
+        const mysql = path.join(this.maria, 'mariadb.exe');
+        const root = ['-uroot', `-p${rootPassword}`, `-P${DB_PORT}`, '-h127.0.0.1'];
+        await this.run(mysql, root, {
+          input: [
+            'DROP DATABASE IF EXISTS nexopos;',
+            'CREATE DATABASE nexopos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+            `CREATE USER IF NOT EXISTS 'nexopos'@'localhost' IDENTIFIED BY '${dbPassword}';`,
+            `CREATE USER IF NOT EXISTS 'nexopos'@'127.0.0.1' IDENTIFIED BY '${dbPassword}';`,
+            "GRANT ALL PRIVILEGES ON nexopos.* TO 'nexopos'@'localhost';",
+            "GRANT ALL PRIVILEGES ON nexopos.* TO 'nexopos'@'127.0.0.1';",
+            'FLUSH PRIVILEGES;',
+          ].join('\n'),
+        });
+        await this.run(mysql, [...root, '--default-character-set=utf8mb4', '--max-allowed-packet=512M', 'nexopos'], { input: dump, timeoutMs: 60 * 60_000 });
+
+        onStatus('Copie des photos et documents…');
+        const currentApp = path.join(this.storage, 'app');
+        if (fs.existsSync(currentApp)) {
+          fs.renameSync(currentApp, path.join(this.storage, `app-avant-transfert-${stamp}`));
+        }
+        this.copyDir(path.join(work, 'storage', 'app'), currentApp);
+        fs.mkdirSync(path.join(currentApp, 'public'), { recursive: true });
+
+        onStatus('Configuration…');
+        const imported = {};
+        const transferredEnv = path.join(work, 'pos.env');
+        if (fs.existsSync(transferredEnv)) {
+          for (const line of fs.readFileSync(transferredEnv, 'utf8').split(/\r?\n/)) {
+            const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+            if (match && !/^(DB_|APP_URL$|SESSION_DOMAIN$|HDENTAL_DESKTOP$|HDENTAL_HTTP_PORT$|SANCTUM_)/.test(match[1])) imported[match[1]] = match[2];
+          }
+        }
+        this.ensureEnvValues(imported);
+        fs.copyFileSync(this.envFile, path.join(this.pos, '.env'));
+        for (const dir of ['views', 'cache/data', 'sessions']) {
+          const target = path.join(this.storage, 'framework', dir);
+          fs.rmSync(target, { recursive: true, force: true });
+          fs.mkdirSync(target, { recursive: true });
+        }
+
+        onStatus('Mise à jour de la base de données…');
+        await this.artisan(['migrate', '--force']).catch((error) => this.log(`Migrations : ${error.message}`));
+        await this.artisan(['migrate', '--force', '--path=database/migrations/update']).catch((error) => this.log(`Migrations : ${error.message}`));
+      } finally {
+        this.paused = false;
+        this.startPhp();
+        this.startSchedule();
+      }
+
+      onStatus('Redémarrage du POS…');
+      await this.waitForPage();
+      this.log(`Transfert importé depuis ${manifest.from} (${manifest.created_at}), sauvegarde préalable : ${safety || 'aucune'}`);
+      return { from: manifest.from, created_at: manifest.created_at, safety };
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  compareVersions(a, b) {
+    const pa = String(a || '0').split('.').map(Number);
+    const pb = String(b || '0').split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+    }
+    return 0;
+  }
+
+  // ---------- clock ----------
+
+  /**
+   * After a power cut, a PC with a worn BIOS battery restarts with a wrong date (often years back). Documents
+   * would get wrong dates and numbers (FAC-2015-…) and the online shop refuses the connection. The last
+   * time the POS was running is kept in clock.json; a clock behind it, or far from the internet time, is
+   * reported before the POS starts.
+   */
+  clockFile() {
+    return path.join(this.data, 'clock.json');
+  }
+
+  rememberClock() {
+    try {
+      const now = Date.now();
+      const previous = this.lastClock();
+      if (!previous || now > previous) fs.writeFileSync(this.clockFile(), JSON.stringify({ last_seen: new Date(now).toISOString() }));
+    } catch {
+      // not critical
+    }
+  }
+
+  lastClock() {
+    try {
+      return Date.parse(JSON.parse(fs.readFileSync(this.clockFile(), 'utf8')).last_seen) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Internet time from the Date header of well-known sites, asked at the same time (null without internet). */
+  internetTime() {
+    const https = require('https');
+    const hosts = ['https://hdental-products.hdental-products.workers.dev/', 'https://www.google.com/', 'https://www.microsoft.com/'];
+    return new Promise((resolve) => {
+      let pending = hosts.length;
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        if (value) {
+          done = true;
+          resolve(value);
+        } else if (--pending === 0) {
+          done = true;
+          resolve(null);
+        }
+      };
+      for (const host of hosts) {
+        const started = Date.now();
+        // A wrong clock makes certificates look expired: only the Date header is read, nothing is trusted.
+        const req = https.request(host, { method: 'HEAD', timeout: 5000, rejectUnauthorized: false }, (res) => {
+          const date = Date.parse(res.headers.date || '');
+          res.resume();
+          finish(Number.isFinite(date) ? date + Math.round((Date.now() - started) / 2) : null);
+        });
+        req.on('timeout', () => req.destroy());
+        req.on('error', () => finish(null));
+        req.end();
+      }
+    });
+  }
+
+  /**
+   * @returns {Promise<{ ok: boolean, reason?: string, now: number, last?: number|null, internet?: number|null }>}
+   */
+  async checkClock() {
+    const now = Date.now();
+    const last = this.lastClock();
+    const internet = await this.internetTime();
+    const toleranceMs = 10 * 60_000;
+    if (internet && Math.abs(internet - now) > toleranceMs) {
+      return { ok: false, reason: 'internet', now, last, internet };
+    }
+    if (last && now < last - toleranceMs) {
+      return { ok: false, reason: 'behind', now, last, internet };
+    }
+    if (new Date(now).getFullYear() < 2026) {
+      return { ok: false, reason: 'year', now, last, internet };
+    }
+    return { ok: true, now, last, internet };
+  }
+
+  /** Sets the Windows clock (administrator approval), from the internet time when available. */
+  async setClock(timestamp) {
+    const inner = `Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${Math.round(timestamp)}).LocalDateTime)`;
+    const encoded = Buffer.from(inner, 'utf16le').toString('base64');
+    const command = `Start-Process -FilePath powershell -ArgumentList '-NoProfile','-WindowStyle','Hidden','-EncodedCommand','${encoded}' -Verb RunAs -Wait`;
+    await this.run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { timeoutMs: 2 * 60_000 });
+    this.rememberClock();
+  }
+
+  /**
+   * Addresses other PCs and tablets of the network use to open the POS: the shop network (LAN) address first
+   * (phones and tablets can't resolve Windows PC names), then the PC name, then other adapters.
+   * Virtual adapters (Hyper-V, VirtualBox, VMware, WSL, Docker, VPN) and link-local 169.254.x.x come last.
+   */
   networkAddresses() {
-    const out = [];
-    for (const list of Object.values(os.networkInterfaces())) {
+    return this.rankedAddresses().map((item) => item.url);
+  }
+
+  /** The address encoded in the QR code and recommended to the other devices. */
+  lanAddress() {
+    const best = this.rankedAddresses().find((item) => item.kind === 'lan');
+    return best ? best.url : null;
+  }
+
+  rankedAddresses() {
+    const virtual = /(vethernet|hyper-v|virtualbox|vmware|vmnet|wsl|docker|loopback|bluetooth|tap|tun|vpn|tailscale|zerotier|hamachi|npcap|teredo|isatap)/i;
+    const items = [];
+    for (const [name, list] of Object.entries(os.networkInterfaces())) {
       for (const item of list || []) {
-        if (item.family === 'IPv4' && !item.internal) out.push(`http://${item.address}:${HTTP_PORT}`);
+        if (item.family !== 'IPv4' && item.family !== 4) continue;
+        if (item.internal) continue;
+        const ip = item.address;
+        const linkLocal = ip.startsWith('169.254.');
+        const isPrivate = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+        const isVirtual = virtual.test(name) || ip.startsWith('192.168.56.');
+        let score = 0;
+        if (isPrivate) score += 10;
+        if (!isVirtual) score += 20;
+        if (/^(ethernet|eth|wi-?fi|wlan|wireless|local area connection|connexion au réseau local|en\d)/i.test(name)) score += 5;
+        if (linkLocal) score -= 50;
+        items.push({ url: `http://${ip}:${HTTP_PORT}`, kind: !isVirtual && !linkLocal && isPrivate ? 'lan' : 'other', score, name });
       }
     }
-    return [`http://${os.hostname()}:${HTTP_PORT}`, ...out];
+    items.sort((a, b) => b.score - a.score);
+    const lan = items.filter((item) => item.kind === 'lan');
+    const others = items.filter((item) => item.kind !== 'lan');
+    return [...lan, { url: `http://${os.hostname()}:${HTTP_PORT}`, kind: 'name', score: 0, name: 'hostname' }, ...others];
   }
 
   /** Automatic check used by the build: the POS starts, shows its sign-in page and holds the shipped data. */
@@ -632,7 +927,7 @@ class Services {
       result.checks.data = { products, users, options, ok: products > 0 && users > 0 && options > 0 };
       const migrations = await this.artisan(['migrate:status', '--path=database/migrations/update']);
       result.checks.migrations = !/\bPending\b/.test(migrations);
-      const lan = this.networkAddresses()[1];
+      const lan = this.lanAddress();
       result.checks.network = lan ? (await this.httpGet(`${lan}/sign-in`).catch(() => ({ status: 0 }))).status === 200 : 'no-lan';
       result.ok = result.checks.signIn && result.checks.assets && result.checks.data.ok && result.checks.migrations;
     } catch (error) {

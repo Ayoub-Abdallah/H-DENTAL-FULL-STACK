@@ -41,6 +41,7 @@ class RolePermissionService
             'delivery-notes' => 'Bons de livraison',
             'invoices' => 'Factures',
             'receivables' => 'Créances clients',
+            'virtual-documents' => 'Édition virtuelle (BL et factures sans stock, application rouge)',
         ],
         'Clients' => [
             'customers' => 'Clients',
@@ -135,6 +136,7 @@ class RolePermissionService
         'nexopos.see.medias' => 'Voir',
         'nexopos.use.registers' => 'Utiliser',
         'hdental.receive.purchases' => 'Réceptionner',
+        'hdental.use.virtual-documents' => 'Utiliser',
         'hdental.manage.brands' => 'Gérer',
         'hdental.manage.webshop' => 'Gérer',
         'hdental.manage.web-orders' => 'Gérer',

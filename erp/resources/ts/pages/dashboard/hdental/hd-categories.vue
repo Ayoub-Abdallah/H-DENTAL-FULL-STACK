@@ -1,7 +1,10 @@
 <template>
     <div>
         <hd-page-header title="Catégories" subtitle="Familles de produits utilisées dans le catalogue, le POS et les rapports." :breadcrumb="[ { label: 'Produits', url: url( '/dashboard/produits' ) }, { label: 'Catégories' } ]">
-            <template #actions><button type="button" class="hd-btn primary" @click="edit( null )"><i class="las la-plus"></i> Nouvelle catégorie</button></template>
+            <template #actions>
+                <a :href="importUrl" class="hd-btn"><i class="las la-file-excel"></i> Importer (Excel)</a>
+                <button type="button" class="hd-btn primary" @click="edit( null )"><i class="las la-plus"></i> Nouvelle catégorie</button>
+            </template>
         </hd-page-header>
 
         <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
@@ -69,6 +72,9 @@ export default {
         return { categories: [] as any[], loading: true, saving: false, search: '', open: false, form: { id: null, name: '', description: '', parent_id: null, displays_on_pos: true } as any };
     },
     computed: {
+        importUrl(): string {
+            return url( '/dashboard/parametres/import?type=categories' );
+        },
         filtered() {
             const term = this.search.toLowerCase().trim();
             return this.categories.filter( category => ! term || category.name.toLowerCase().includes( term ) );

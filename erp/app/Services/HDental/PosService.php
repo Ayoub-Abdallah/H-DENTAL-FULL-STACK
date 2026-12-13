@@ -55,6 +55,8 @@ class PosService
      */
     public function sale( array $data ): array
     {
+        app( ClockGuard::class )->assertSane();
+
         return DB::transaction( function () use ( $data ) {
             $customerId = (int) ( $data[ 'customer_id' ] ?? 0 ) ?: (int) ns()->option->get( 'ns_customers_default' );
             $customer = $this->catalog->customerOrFail( $customerId );
@@ -89,10 +91,14 @@ class PosService
             $maxDiscount = $this->maxDiscount();
             $discountType = ( $data[ 'discount_type' ] ?? 'percentage' ) === 'flat' ? 'flat' : 'percentage';
             $discountValue = max( 0, (float) ( $data[ 'discount_value' ] ?? 0 ) );
-            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue );
+            /**
+             * Counter prices are retail prices: no TVA unless « TVA à la caisse » is on (or chosen for this sale).
+             */
+            $tvaRate = app( TvaService::class )->rateFor( TvaService::DOC_POS, $data );
+            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue, $tvaRate );
 
             $grossTotal = $lines->sum( fn( $line ) => $line[ 'quantity' ] * $line[ 'unit_price' ] );
-            $effectiveDiscount = $grossTotal > 0 ? ( ( $grossTotal - $totals[ 'total' ] ) / $grossTotal ) * 100 : 0;
+            $effectiveDiscount = $grossTotal > 0 ? ( ( $grossTotal - $totals[ 'total_without_tax' ] ) / $grossTotal ) * 100 : 0;
 
             if ( $effectiveDiscount > $maxDiscount + 0.01 ) {
                 throw new NotAllowedException( sprintf( __( 'Remise non autorisée : maximum %s %% pour votre rôle.' ), rtrim( rtrim( number_format( $maxDiscount, 2, ',', '' ), '0' ), ',' ) ) );
@@ -137,7 +143,7 @@ class PosService
                 throw new NotAllowedException( __( 'Une vente à crédit nécessite un client identifié.' ) );
             }
 
-            $payload = [
+            $payload = array_merge( app( TvaService::class )->orderPayload( $totals[ 'total_without_tax' ], $tvaRate ), [
                 'customer_id' => $customer->id,
                 'type' => [ 'identifier' => Order::TYPE_TAKEAWAY ],
                 'discount_type' => $discountType,
@@ -163,7 +169,7 @@ class PosService
                     'product_type' => 'product',
                 ] )->toArray(),
                 'payments' => $payments->map( fn( $payment ) => [ 'identifier' => $payment[ 'identifier' ], 'value' => (float) $payment[ 'value' ] ] )->toArray(),
-            ];
+            ] );
 
             if ( $payments->isEmpty() ) {
                 $payload[ 'payment_status' ] = Order::PAYMENT_UNPAID;
@@ -198,6 +204,8 @@ class PosService
                 'order_id' => $order->id,
                 'code' => $order->code,
                 'total' => (float) $order->total,
+                'tax_rate' => $tvaRate,
+                'tax_amount' => $totals[ 'tax_amount' ],
                 'paid' => (float) $order->payments->sum( 'value' ),
                 'change' => $change,
                 'payment_status' => $order->payment_status,

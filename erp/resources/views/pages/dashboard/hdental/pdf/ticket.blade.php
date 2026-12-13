@@ -45,8 +45,11 @@
     <table>
         <tr><td>Sous-total</td><td class="num">{{ $money( $order->subtotal ) }}</td></tr>
         @if( $order->discount > 0 )<tr><td>Remise</td><td class="num">− {{ $money( $order->discount ) }}</td></tr>@endif
-        @if( $tax['tax_rate'] > 0 )<tr><td>dont TVA {{ $qty( $tax['tax_rate'] ) }} %</td><td class="num">{{ $money( $tax['tax_amount'] ) }}</td></tr>@endif
-        <tr class="big"><td>TOTAL</td><td class="num">{{ $money( $order->total ) }}</td></tr>
+        @if( $tax['tax_rate'] > 0 )
+        <tr><td>Total HT</td><td class="num">{{ $money( $tax['total_without_tax'] ) }}</td></tr>
+        <tr><td>TVA {{ $qty( $tax['tax_rate'] ) }} %</td><td class="num">{{ $money( $tax['tax_amount'] ) }}</td></tr>
+        @endif
+        <tr class="big"><td>{{ $tax['tax_rate'] > 0 ? 'TOTAL TTC' : 'TOTAL' }}</td><td class="num">{{ $money( $order->total ) }}</td></tr>
         @foreach( $payments as $payment )
         <tr><td>{{ $payment['label'] }}</td><td class="num">{{ $money( $payment['value'] ) }}</td></tr>
         @endforeach

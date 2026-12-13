@@ -145,9 +145,20 @@
                     </div>
                     <div v-if="totals.discount > 0" class="flex justify-between text-[#dc2626]"><span>Remise appliquée</span><span class="hd-num">− {{ money( totals.discount ) }}</span></div>
                     <p v-if="discountExceeded" class="hd-error !mt-0">Remise supérieure au maximum autorisé ({{ maxDiscount }} %).</p>
+                    <div v-if="tvaRate > 0" class="flex items-center justify-between gap-2">
+                        <span class="hd-muted">TVA {{ tvaRate }} % en plus</span>
+                        <div class="hd-segment !p-0.5">
+                            <button type="button" class="!h-7 !px-2.5" :class="{ active: ! applyTva }" @click="applyTva = false">Sans</button>
+                            <button type="button" class="!h-7 !px-2.5" :class="{ active: applyTva }" @click="applyTva = true">Avec</button>
+                        </div>
+                    </div>
+                    <template v-if="applyTva && tvaRate > 0">
+                        <div class="flex justify-between"><span class="hd-navy font-semibold">Total HT</span><span class="font-semibold hd-num">{{ money( totals.withoutTax ) }}</span></div>
+                        <div class="flex justify-between"><span class="hd-muted">TVA {{ tvaRate }} %</span><span class="hd-num">+ {{ money( totals.tax ) }}</span></div>
+                    </template>
                 </div>
                 <div class="flex items-end justify-between gap-3 mt-3 pt-3 hd-divider">
-                    <span class="font-semibold hd-navy text-[15px]">Total à payer</span>
+                    <span class="font-semibold hd-navy text-[15px]">{{ applyTva && tvaRate > 0 ? 'Total TTC à payer' : 'Total à payer' }}</span>
                     <span class="text-[28px] leading-none font-bold text-[#0b56f0] hd-num">{{ money( totals.total ) }}</span>
                 </div>
                 <button type="button" class="hd-btn primary xl w-full mt-3" :disabled="cart.length === 0 || discountExceeded" @click="openPayment">
@@ -327,6 +338,9 @@ export default {
             canEditPrice: false,
             canReadSales: false,
             discount: { type: 'percentage', value: 0 },
+            tvaRate: 0,
+            tvaDefault: false,
+            applyTva: false,
             note: '',
             noteOpen: false,
             payments: [] as any[],
@@ -363,7 +377,9 @@ export default {
             const subtotal = this.round( this.cart.reduce( ( sum, line ) => sum + this.lineTotal( line ), 0 ) );
             const value = Math.max( 0, Number( this.discount.value || 0 ) );
             const discountAmount = this.discount.type === 'flat' ? Math.min( subtotal, value ) : this.round( subtotal * Math.min( 100, value ) / 100 );
-            return { subtotal, discount: discountAmount, total: this.round( subtotal - discountAmount ) };
+            const withoutTax = this.round( subtotal - discountAmount );
+            const tax = this.applyTva && this.tvaRate > 0 ? this.round( withoutTax * this.tvaRate / 100 ) : 0;
+            return { subtotal, discount: discountAmount, withoutTax, tax, total: this.round( withoutTax + tax ) };
         },
         gross() {
             return this.cart.reduce( ( sum, line ) => sum + Number( line.quantity || 0 ) * Number( line.catalog_price ?? line.unit_price ?? 0 ), 0 );
@@ -373,7 +389,7 @@ export default {
                 return false;
             }
             const charged = this.cart.reduce( ( sum, line ) => sum + Number( line.quantity || 0 ) * Number( line.unit_price || 0 ), 0 );
-            const effective = ( ( charged - this.totals.total ) / charged ) * 100;
+            const effective = ( ( charged - this.totals.withoutTax ) / charged ) * 100;
             return charged > 0 && effective > this.maxDiscount + 0.01;
         },
         paidTotal() {
@@ -426,6 +442,9 @@ export default {
             this.canEditPrice = !! boot.can_edit_price;
             this.canReadSales = !! boot.can_read_sales;
             this.heldCount = Number( boot.held_count || 0 );
+            this.tvaRate = Number( boot.tva_rate || 0 );
+            this.tvaDefault = !! boot.tva_default;
+            this.applyTva = this.tvaDefault;
         } catch ( error ) {
             notifyError( error );
         }
@@ -686,6 +705,7 @@ export default {
         reset() {
             this.cart = [];
             this.discount = { type: 'percentage', value: 0 };
+            this.applyTva = this.tvaDefault;
             this.note = '';
             this.noteOpen = false;
             this.payments = [];
@@ -782,6 +802,7 @@ export default {
                     discount_type: this.discount.type,
                     discount_value: this.discount.value,
                     with_invoice: this.withInvoice,
+                    apply_tva: this.applyTva && this.tvaRate > 0,
                     note: this.note || null,
                     payments: this.payments.filter( p => Number( p.value ) > 0 ).map( p => ({ identifier: p.identifier, value: Number( p.value ), reference: p.reference || null, bank: p.bank || null }) ),
                     items: this.cart.map( line => ({

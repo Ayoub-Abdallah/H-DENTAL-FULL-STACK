@@ -19,6 +19,59 @@ class MenuService
     public function buildMenus()
     {
         /**
+         * Virtual edition (red app of the staff): its documents, the products, the stock and the customers.
+         */
+        if ( \App\Services\HDental\Edition::isVirtual() ) {
+            $this->menus = AsideMenu::wrapper(
+                AsideMenu::menu(
+                    label: __( 'Factures virtuelles' ),
+                    icon: 'la-file-invoice-dollar',
+                    identifier: 'virtual-invoices',
+                    permissions: [ 'hdental.use.virtual-documents' ],
+                    href: ns()->url( '/dashboard/virtuel?type=invoice' ),
+                    childrens: AsideMenu::childrens(
+                        AsideMenu::subMenu( label: __( 'Liste des factures' ), identifier: 'virtual-invoices-list', permissions: [ 'hdental.use.virtual-documents' ], href: ns()->url( '/dashboard/virtuel?type=invoice' ) ),
+                        AsideMenu::subMenu( label: __( 'Nouvelle facture' ), identifier: 'virtual-invoices-create', permissions: [ 'hdental.use.virtual-documents' ], href: ns()->url( '/dashboard/virtuel/nouveau?type=invoice' ) ),
+                    ),
+                ),
+                AsideMenu::menu(
+                    label: __( 'BL virtuels' ),
+                    icon: 'la-truck',
+                    identifier: 'virtual-deliveries',
+                    permissions: [ 'hdental.use.virtual-documents' ],
+                    href: ns()->url( '/dashboard/virtuel?type=delivery' ),
+                    childrens: AsideMenu::childrens(
+                        AsideMenu::subMenu( label: __( 'Liste des BL' ), identifier: 'virtual-deliveries-list', permissions: [ 'hdental.use.virtual-documents' ], href: ns()->url( '/dashboard/virtuel?type=delivery' ) ),
+                        AsideMenu::subMenu( label: __( 'Nouveau BL' ), identifier: 'virtual-deliveries-create', permissions: [ 'hdental.use.virtual-documents' ], href: ns()->url( '/dashboard/virtuel/nouveau?type=delivery' ) ),
+                    ),
+                ),
+                AsideMenu::menu(
+                    label: __( 'Produits' ),
+                    icon: 'la-cube',
+                    identifier: 'virtual-products',
+                    permissions: [ 'nexopos.read.products' ],
+                    href: ns()->url( '/dashboard/produits' ),
+                ),
+                AsideMenu::menu(
+                    label: __( 'Stock' ),
+                    icon: 'la-boxes',
+                    identifier: 'virtual-stock',
+                    permissions: [ 'hdental.read.stock' ],
+                    href: ns()->url( '/dashboard/stock' ),
+                ),
+                AsideMenu::menu(
+                    label: __( 'Clients' ),
+                    icon: 'la-user-friends',
+                    identifier: 'virtual-customers',
+                    permissions: [ 'nexopos.read.customers' ],
+                    href: ns()->url( '/dashboard/clients' ),
+                ),
+            );
+
+            return;
+        }
+
+        /**
          * H Dental Products — the sidebar mirrors the 12 modules described in the
          * specification (cahier des charges). Every entry opens the main page of
          * its module; sub-pages are revealed when the module is active.
@@ -96,7 +149,7 @@ class MenuService
                 ),
             ),
             AsideMenu::menu(
-                label: __( 'Devis' ),
+                label: __( 'Devis / Proforma' ),
                 icon: 'la-file-alt',
                 identifier: 'quotes',
                 permissions: [ 'hdental.read.quotes' ],
@@ -202,6 +255,8 @@ class MenuService
                     AsideMenu::subMenu( label: __( 'Connexion & réseau' ), identifier: 'settings-access', permissions: [ 'manage.options' ], href: ns()->url( '/dashboard/parametres/acces' ) ),
                     AsideMenu::subMenu( label: __( 'Modes de paiement' ), identifier: 'settings-payments', permissions: [ 'nexopos.manage-payments-types' ], href: ns()->url( '/dashboard/orders/payments-types' ) ),
                     AsideMenu::subMenu( label: __( 'Historique des opérations' ), identifier: 'settings-activity', permissions: [ 'hdental.read.activity' ], href: ns()->url( '/dashboard/parametres/historique' ) ),
+                    AsideMenu::subMenu( label: __( 'Import Excel' ), identifier: 'settings-import', permissions: [ 'nexopos.create.products', 'nexopos.create.customers', 'nexopos.create.providers', 'nexopos.create.categories' ], href: ns()->url( '/dashboard/parametres/import' ) ),
+                    AsideMenu::subMenu( label: __( 'Réinitialisation' ), identifier: 'settings-reset', permissions: [ 'manage.options' ], href: ns()->url( '/dashboard/parametres/reinitialisation' ) ),
                     AsideMenu::subMenu( label: __( 'Réglages avancés' ), identifier: 'settings-general', permissions: [ 'manage.options' ], href: ns()->url( '/dashboard/settings/general' ) ),
                 ),
             ),

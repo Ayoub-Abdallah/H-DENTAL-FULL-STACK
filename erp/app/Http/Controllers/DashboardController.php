@@ -31,6 +31,15 @@ class DashboardController extends Controller
 
     public function home()
     {
+        /**
+         * H Dental virtual edition (red app) and its staff: straight to the virtual documents.
+         */
+        if ( \App\Services\HDental\Edition::isVirtual() || ( ! ns()->allowedTo( 'read.dashboard' ) && ns()->allowedTo( 'hdental.use.virtual-documents' ) ) ) {
+            return redirect( ns()->url( '/dashboard/virtuel' ) );
+        }
+
+        ns()->restrict( [ 'read.dashboard' ] );
+
         return View::make( 'pages.dashboard.home', [
             'title' => __( 'Dashboard' ),
         ] );

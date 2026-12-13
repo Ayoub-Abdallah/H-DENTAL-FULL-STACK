@@ -38,6 +38,7 @@ class DeliveryNote extends NsModel
         'validated_at' => 'datetime',
         'stock_moved' => 'boolean',
         'total' => 'float',
+        'tax_rate' => 'float',
     ];
 
     public function items(): HasMany

@@ -19,13 +19,32 @@
                     </div>
                 </div>
                 <div class="hd-card p-6">
-                    <h2 class="hd-card-title mb-4">Identifiants fiscaux & bancaires</h2>
+                    <h2 class="hd-card-title mb-1">Identifiants fiscaux & bancaires</h2>
+                    <p class="hd-card-subtitle mb-4">RC, NIF, NIS et AI sont imprimés en tête de tous les documents (BL, factures, proforma).</p>
+                    <div v-if="placeholders.length" class="mb-4 rounded-xl bg-[#fff8eb] border border-[#ffe3b3] px-4 py-3 text-sm text-[#7a4a00]">
+                        <i class="las la-exclamation-triangle text-[#f0600a]"></i>
+                        {{ placeholders.join( ', ' ) }} : numéro(s) d'exemple (format seulement). Tapez les vrais numéros de la société puis enregistrez.
+                    </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div v-for="field of legalFields" :key="field.key">
                             <label class="hd-label" :for="field.key">{{ field.label }}</label>
-                            <input :id="field.key" class="hd-input" v-model="form[ field.key ]" />
+                            <input :id="field.key" class="hd-input" v-model="form[ field.key ]" :placeholder="field.placeholder || ''" />
                             <p class="hd-help">{{ field.help }}</p>
                         </div>
+                    </div>
+                </div>
+                <div class="hd-card p-6">
+                    <h2 class="hd-card-title mb-1">TVA</h2>
+                    <p class="hd-card-subtitle mb-4">Les prix saisis sont HT. La TVA s'ajoute en plus : 100 DA HT + {{ form.hd_tva_rate || 0 }} % = {{ ( 100 * ( 1 + Number( form.hd_tva_rate || 0 ) / 100 ) ).toFixed( 2 ).replace( '.', ',' ) }} DA TTC. Ces réglages s'appliquent aux nouveaux documents ; chaque document peut l'activer ou la retirer.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div>
+                            <label class="hd-label" for="hd_tva_rate">Taux de TVA (%)</label>
+                            <input id="hd_tva_rate" type="number" min="0" max="100" step="0.01" class="hd-input" v-model.number="form.hd_tva_rate" />
+                            <p class="hd-help">0 si la société n'est pas assujettie.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-4">
+                        <hd-switch v-for="item of tvaSwitches" :key="item.key" :label="item.label" :help="item.help" :model-value="isOn( form[ item.key ] )" @update:model-value="value => form[ item.key ] = value ? 'yes' : 'no'"></hd-switch>
                     </div>
                 </div>
                 <div class="hd-card p-6">
@@ -86,16 +105,24 @@
 import HdPageHeader from './components/HdPageHeader.vue';
 import HdSpinner from './components/HdSpinner.vue';
 import HdImageUploader from './components/HdImageUploader.vue';
+import HdSwitch from './components/HdSwitch.vue';
 import { api, url, notifyError, notifySuccess } from './shared';
 
 export default {
     name: 'hd-company-settings',
-    components: { HdPageHeader, HdSpinner, HdImageUploader },
+    components: { HdPageHeader, HdSpinner, HdImageUploader, HdSwitch },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         return {
             form: null as any,
+            placeholders: [] as string[],
             saving: false,
+            tvaSwitches: [
+                { key: 'hd_tva_invoices', label: 'TVA sur les factures', help: 'Total HT, TVA et Total TTC ; le client paie le TTC.' },
+                { key: 'hd_tva_quotes', label: 'TVA sur les devis / proforma', help: 'Le devis converti en facture garde sa TVA.' },
+                { key: 'hd_tva_delivery', label: 'TVA sur les bons de livraison', help: 'Montants HT, TVA et TTC imprimés sur le BL.' },
+                { key: 'hd_tva_pos', label: 'TVA à la caisse (point de vente)', help: 'Désactivé : les prix de détail du comptoir sont des prix finaux. Le caissier peut l\'activer pour une vente.' },
+            ],
             savedAppLogo: '',
             defaultLogo: '/images/hdental/logo-badge.png',
             logoSlots: [
@@ -114,10 +141,10 @@ export default {
                 { key: 'hd_company_email', label: 'E-mail', help: 'Adresse de contact commerciale.', type: 'email', wide: true },
             ],
             legalFields: [
-                { key: 'hd_company_rc', label: 'Registre du commerce (RC)', help: 'Numéro du registre du commerce.' },
-                { key: 'hd_company_nif', label: 'NIF', help: 'Numéro d\'identification fiscale.' },
-                { key: 'hd_company_nis', label: 'NIS', help: 'Numéro d\'identification statistique.' },
-                { key: 'hd_company_ai', label: 'Article d\'imposition (AI)', help: 'Article d\'imposition.' },
+                { key: 'hd_company_rc', label: 'Registre du commerce (RC)', help: 'Format : 00/00-0000000 B 00', placeholder: '16/00-1234567 B 21' },
+                { key: 'hd_company_nif', label: 'NIF', help: 'Numéro d\'identification fiscale (15 chiffres).', placeholder: '000000000000000' },
+                { key: 'hd_company_nis', label: 'NIS', help: 'Numéro d\'identification statistique (15 chiffres).', placeholder: '000000000000000' },
+                { key: 'hd_company_ai', label: 'Article d\'imposition (AI)', help: 'Article d\'imposition (11 chiffres).', placeholder: '00000000000' },
                 { key: 'hd_company_legal_form', label: 'Forme juridique', help: 'Ex. SARL, EURL, SPA, personne physique.' },
                 { key: 'hd_company_capital', label: 'Capital social', help: 'Ex. 1 000 000 DA (sociétés).' },
                 { key: 'hd_company_agrement', label: 'N° d\'agrément / autorisation', help: 'Facultatif (ex. agrément de distribution de dispositifs médicaux).' },
@@ -126,7 +153,6 @@ export default {
                 { key: 'hd_company_ccp', label: 'Compte CCP', help: 'Facultatif : imprimé à côté du RIB.' },
             ],
             ruleFields: [
-                { key: 'hd_tva_rate', label: 'TVA (%)', help: '0 si non assujetti ; incluse dans les prix.' },
                 { key: 'hd_quote_validity_days', label: 'Validité devis (j)', help: 'Par défaut pour les nouveaux devis.' },
                 { key: 'hd_invoice_due_days', label: 'Échéance facture (j)', help: 'Délai de paiement par défaut.' },
                 { key: 'hd_low_stock_default', label: 'Seuil stock défaut', help: 'Si le produit n\'a pas de seuil.' },
@@ -147,17 +173,22 @@ export default {
         try {
             const result = await api( 'get', url( '/api/hdental/settings/company' ) );
             this.form = result.values;
+            this.placeholders = result.placeholders || [];
             this.savedAppLogo = this.form.hd_app_logo || '';
         } catch ( error ) {
             notifyError( error );
         }
     },
     methods: {
+        isOn( value ) {
+            return [ 'yes', '1', 'true', 'on', true, 1 ].includes( value );
+        },
         async save() {
             this.saving = true;
             try {
                 const result = await api( 'post', url( '/api/hdental/settings/company' ), this.form );
                 notifySuccess( result.message );
+                this.placeholders = result.data?.placeholders || [];
                 if ( ( this.form.hd_app_logo || '' ) !== this.savedAppLogo ) {
                     setTimeout( () => window.location.reload(), 600 );
                 }

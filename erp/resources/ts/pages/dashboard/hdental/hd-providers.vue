@@ -3,6 +3,7 @@
         <hd-page-header title="Fournisseurs" subtitle="Fiches fournisseurs, historique des achats et montants enregistrés.">
             <template #actions>
                 <a :href="url( '/dashboard/achats' )" class="hd-btn"><i class="las la-shopping-cart"></i> Commandes</a>
+                <a :href="url( '/dashboard/parametres/import?type=providers' )" class="hd-btn"><i class="las la-file-excel"></i> Importer (Excel)</a>
                 <button type="button" class="hd-btn primary" @click="edit( null )"><i class="las la-plus"></i> Nouveau fournisseur</button>
             </template>
         </hd-page-header>

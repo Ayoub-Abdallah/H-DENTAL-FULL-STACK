@@ -50,10 +50,11 @@
                             <div class="flex justify-between"><dt class="hd-muted">Sous-total</dt><dd>{{ money( invoice.subtotal ) }}</dd></div>
                             <div v-if="invoice.discount > 0" class="flex justify-between"><dt class="hd-muted">Remise</dt><dd class="text-[#dc2626]">− {{ money( invoice.discount ) }}</dd></div>
                             <template v-if="invoice.tax.tax_rate > 0">
-                                <div class="flex justify-between"><dt class="hd-muted">Total HT</dt><dd>{{ money( invoice.tax.total_without_tax ) }}</dd></div>
-                                <div class="flex justify-between"><dt class="hd-muted">TVA {{ invoice.tax.tax_rate }} % (incluse)</dt><dd>{{ money( invoice.tax.tax_amount ) }}</dd></div>
+                                <div class="flex justify-between"><dt class="hd-navy font-semibold">Total HT</dt><dd class="font-semibold">{{ money( invoice.tax.total_without_tax ) }}</dd></div>
+                                <div class="flex justify-between"><dt class="hd-muted">TVA {{ invoice.tax.tax_rate }} %</dt><dd>+ {{ money( invoice.tax.tax_amount ) }}</dd></div>
                             </template>
-                            <div class="flex justify-between items-center pt-3 hd-divider"><dt class="font-bold">Total</dt><dd class="text-[22px] font-bold text-[#0b56f0]">{{ money( invoice.total ) }}</dd></div>
+                            <div v-if="invoice.shipping > 0" class="flex justify-between"><dt class="hd-muted">Frais de livraison</dt><dd>{{ money( invoice.shipping ) }}</dd></div>
+                            <div class="flex justify-between items-center pt-3 hd-divider"><dt class="font-bold">{{ invoice.tax.tax_rate > 0 ? 'Total TTC' : 'Total' }}</dt><dd class="text-[22px] font-bold text-[#0b56f0]">{{ money( invoice.total ) }}</dd></div>
                         </dl>
                     </div>
 

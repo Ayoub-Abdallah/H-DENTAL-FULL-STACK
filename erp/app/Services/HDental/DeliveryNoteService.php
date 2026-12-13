@@ -75,6 +75,7 @@ class DeliveryNoteService
             $deliveryNote->recipient_name = $data[ 'recipient_name' ] ?? null;
             $deliveryNote->driver_name = $data[ 'driver_name' ] ?? null;
             $deliveryNote->notes = $data[ 'notes' ] ?? null;
+            $deliveryNote->tax_rate = $this->tvaRateFor( $data, $isNew ? null : $deliveryNote, $quote, $order );
             $deliveryNote->save();
 
             $remaining = $quote ? $this->remainingForQuote( $quote, $deliveryNote->id ) : ( $order ? $this->remainingForOrder( $order, $deliveryNote->id ) : [] );
@@ -147,6 +148,40 @@ class DeliveryNoteService
 
             return $deliveryNote->fresh( [ 'items', 'customer' ] );
         } );
+    }
+
+    /**
+     * TVA shown on a delivery note: the user's choice, else the rate of the devis / facture it delivers,
+     * else the setting « TVA sur les bons de livraison » (off by default).
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function tvaRateFor( array $data, ?DeliveryNote $existing, ?Quote $quote, ?Order $order ): float
+    {
+        $tva = app( TvaService::class );
+        $current = $existing?->tax_rate;
+
+        if ( $current === null && ! array_key_exists( 'apply_tva', $data ) ) {
+            if ( $quote instanceof Quote ) {
+                return (float) $quote->tax_rate;
+            }
+
+            if ( $order instanceof Order ) {
+                return $tva->orderRate( $order );
+            }
+        }
+
+        return $tva->rateFor( TvaService::DOC_DELIVERY, $data, $current !== null ? (float) $current : null );
+    }
+
+    /**
+     * Totals of a delivery note (its total is HT; TVA on top when it has a rate).
+     *
+     * @return array{total_without_tax: float, tax_rate: float, tax_amount: float, total: float}
+     */
+    public function totals( DeliveryNote $deliveryNote ): array
+    {
+        return $this->calculator->taxOnTop( (float) $deliveryNote->total, (float) $deliveryNote->tax_rate );
     }
 
     /**
@@ -235,6 +270,10 @@ class DeliveryNoteService
                 if ( array_key_exists( $field, $data ) ) {
                     $deliveryNote->$field = $data[ $field ];
                 }
+            }
+
+            if ( array_key_exists( 'apply_tva', $data ) ) {
+                $deliveryNote->tax_rate = app( TvaService::class )->rateFor( TvaService::DOC_DELIVERY, $data, (float) $deliveryNote->tax_rate );
             }
 
             $deliveryNote->save();

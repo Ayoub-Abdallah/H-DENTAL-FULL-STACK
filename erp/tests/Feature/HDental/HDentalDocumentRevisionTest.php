@@ -42,6 +42,13 @@ final class HDentalDocumentRevisionTest extends TestCase
             $this->markTestSkipped( 'These tests only run against the nexopos_testing database.' );
         }
 
+        /**
+         * These tests check amounts without TVA (HDentalTvaTest covers the TVA added on top).
+         */
+        foreach ( [ 'hd_tva_invoices', 'hd_tva_quotes', 'hd_tva_delivery', 'hd_tva_pos' ] as $key ) {
+            ns()->option->set( $key, 'no' );
+        }
+
         Auth::login( $this->admin() );
 
         $this->customer = Customer::where( 'email', 'not like', 'comptoir@%' )->orderBy( 'id' )->firstOrFail();

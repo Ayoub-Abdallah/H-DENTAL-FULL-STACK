@@ -4,6 +4,7 @@
             <template #actions>
                 <a :href="url( '/dashboard/produits/etiquettes' )" class="hd-btn"><i class="las la-barcode"></i> Étiquettes</a>
                 <a :href="url( '/dashboard/produits/categories' )" class="hd-btn"><i class="las la-sitemap"></i> Catégories</a>
+                <a :href="url( '/dashboard/parametres/import?type=products' )" class="hd-btn"><i class="las la-file-excel"></i> Importer (Excel)</a>
                 <a :href="url( '/dashboard/produits/nouveau' )" class="hd-btn primary"><i class="las la-plus"></i> Nouveau produit</a>
             </template>
         </hd-page-header>
@@ -26,7 +27,16 @@
             search-placeholder="Nom, référence, code-barres…"
             empty-text="Aucun produit ne correspond."
             empty-icon="la-box-open"
+            selectable
+            v-model:selected="selected"
             @loaded="onLoaded">
+            <template #bulk>
+                <button type="button" class="hd-btn sm" :disabled="bulkBusy" @click="bulk( 'activate' )"><i class="las la-eye"></i> Mettre en vente</button>
+                <button type="button" class="hd-btn sm" :disabled="bulkBusy" @click="bulk( 'deactivate' )"><i class="las la-eye-slash"></i> Retirer de la vente</button>
+                <hd-select v-model="bulkCategory" :options="categoryOptions.filter( option => option.value )" size="sm" placeholder="Changer de catégorie…" :block="false" min-width="190px" icon="la-sitemap" @update:model-value="value => value && bulk( 'category' )"></hd-select>
+                <a :href="labelsUrl" class="hd-btn sm"><i class="las la-barcode"></i> Étiquettes</a>
+                <button type="button" class="hd-btn sm danger" :disabled="bulkBusy" @click="bulk( 'delete' )"><i class="las la-trash-alt"></i> Supprimer</button>
+            </template>
             <template #filters>
                 <hd-select v-model="category" :options="categoryOptions" size="sm" placeholder="Toutes catégories" :block="false" min-width="180px" icon="la-sitemap"></hd-select>
                 <hd-select v-model="brand" :options="brandOptions" size="sm" placeholder="Toutes marques" :block="false" min-width="160px" icon="la-tag"></hd-select>
@@ -89,6 +99,9 @@ export default {
             stock: null as string | null,
             categories: [] as any[],
             brands: [] as any[],
+            selected: [] as number[],
+            bulkCategory: null as number | null,
+            bulkBusy: false,
             counts: { all: 0, available: 0, unavailable: 0 },
             stockCounts: { low: 0, out: 0 },
             columns: [
@@ -121,6 +134,9 @@ export default {
         categoryOptions() {
             return [ { value: null, label: 'Toutes catégories' }, ...this.categories.map( c => ({ value: c.id, label: c.name }) ) ];
         },
+        labelsUrl(): string {
+            return url( `/dashboard/produits/etiquettes?produits=${this.selected.join( ',' )}` );
+        },
         brandOptions() {
             return [ { value: null, label: 'Toutes marques' }, ...this.brands.map( b => ({ value: b.id, label: b.name }) ) ];
         },
@@ -149,6 +165,38 @@ export default {
         },
         reload() {
             ( this.$refs.list as any )?.load();
+        },
+        /**
+         * Same action on every selected product.
+         */
+        async bulk( action: string ) {
+            const count = this.selected.length;
+            if ( ! count ) {
+                return;
+            }
+            const category = this.categories.find( c => c.id === this.bulkCategory );
+            const questions = {
+                activate: [ 'Mettre en vente', `Mettre en vente ${count} produit(s) ?`, 'Mettre en vente', undefined ],
+                deactivate: [ 'Retirer de la vente', `Retirer ${count} produit(s) de la vente ?`, 'Retirer', undefined ],
+                category: [ 'Changer de catégorie', `Déplacer ${count} produit(s) dans « ${category?.name || ''} » ?`, 'Déplacer', undefined ],
+                delete: [ 'Supprimer les produits', `Supprimer ${count} produit(s) ? Ceux qui ont déjà été vendus ou achetés sont seulement retirés de la vente pour garder l'historique.`, 'Supprimer', 'danger' ],
+            }[ action ];
+            if ( ! await confirmAction( questions[ 0 ], questions[ 1 ], { confirmLabel: questions[ 2 ], tone: questions[ 3 ] } ) ) {
+                this.bulkCategory = null;
+                return;
+            }
+            this.bulkBusy = true;
+            try {
+                const result = await api( 'post', url( '/api/hdental/products/bulk' ), { ids: this.selected, action, category_id: this.bulkCategory } );
+                notifySuccess( result.message );
+                this.selected = [];
+                this.reload();
+            } catch ( error ) {
+                notifyError( error );
+            } finally {
+                this.bulkBusy = false;
+                this.bulkCategory = null;
+            }
         },
         actionsFor( row ) {
             return [

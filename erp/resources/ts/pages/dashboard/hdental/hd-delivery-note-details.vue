@@ -41,7 +41,13 @@
                                         <td class="num font-semibold">{{ money( item.total ) }}</td>
                                     </tr>
                                 </tbody>
-                                <tfoot><tr><td colspan="5">Valeur livrée</td><td class="num">{{ money( note.total ) }}</td></tr></tfoot>
+                                <tfoot>
+                                    <tr><td colspan="5">Valeur livrée{{ note.tax && note.tax.tax_rate > 0 ? ' HT' : '' }}</td><td class="num">{{ money( note.total ) }}</td></tr>
+                                    <template v-if="note.tax && note.tax.tax_rate > 0">
+                                        <tr><td colspan="5">TVA {{ note.tax.tax_rate }} %</td><td class="num">+ {{ money( note.tax.tax_amount ) }}</td></tr>
+                                        <tr><td colspan="5"><strong>Total TTC</strong></td><td class="num"><strong>{{ money( note.tax.total ) }}</strong></td></tr>
+                                    </template>
+                                </tfoot>
                             </table>
                         </div>
                     </div>

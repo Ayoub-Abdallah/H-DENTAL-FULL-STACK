@@ -31,7 +31,8 @@
                         <div v-if="info.addresses.length" class="flex flex-col gap-2">
                             <div v-for="( address, index ) of info.addresses" :key="address" class="flex items-center gap-2">
                                 <code class="flex-auto min-w-0 truncate rounded-lg bg-[#0a0e45] text-[#dbe6ff] px-3 py-2.5 text-[14px]">{{ address }}</code>
-                                <span v-if="index === 0 && info.desktop" class="hd-badge sm green shrink-0" title="Le nom du PC ne change pas, même si son adresse IP change">Recommandée</span>
+                                <span v-if="address === info.lan" class="hd-badge sm green shrink-0" title="Adresse du PC sur le réseau du magasin : fonctionne sur les ordinateurs, tablettes et téléphones">Réseau local</span>
+                                <button type="button" class="hd-btn icon sm" :class="{ 'soft': address === qrAddress }" title="Afficher le QR code de cette adresse" @click="qrChoice = address"><i class="las la-qrcode"></i></button>
                                 <button type="button" class="hd-btn icon sm" title="Copier" @click="copyText( address )"><i class="las la-copy"></i></button>
                             </div>
                         </div>
@@ -137,6 +138,7 @@ export default {
             info: null as any,
             session: { mode: 'inactivity', minutes: 120 },
             qrImage: '',
+            qrChoice: '',
             sessionOptions: [
                 { value: 'stay', label: 'Rester connecté', text: 'La session ne se ferme jamais d\'elle-même : chacun reste connecté sur son poste jusqu\'à ce qu\'il se déconnecte.', badge: '', badgeTone: '' },
                 { value: 'inactivity', label: 'Déconnecter après une période sans activité', text: 'La session se ferme quand le poste n\'est pas utilisé pendant la durée choisie.', badge: 'Recommandé', badgeTone: 'green' },
@@ -158,13 +160,19 @@ export default {
             }
             return { tone: 'hd-tone-blue', icon: 'la-hourglass-half', title: 'Vérification en cours', text: 'L\'état du réseau est vérifié par l\'application Windows chaque minute.' };
         },
+        /**
+         * The shop network (LAN) address by default: phones and tablets can't open a Windows PC name.
+         */
         qrAddress(): string {
             const addresses = this.info?.addresses || [];
-            return addresses.find( address => /\/\/\d+\.\d+\.\d+\.\d+/.test( address ) ) || addresses[ 0 ] || '';
+            if ( this.qrChoice && addresses.includes( this.qrChoice ) ) {
+                return this.qrChoice;
+            }
+            return this.info?.lan || addresses.find( address => /\/\/\d+\.\d+\.\d+\.\d+/.test( address ) ) || addresses[ 0 ] || '';
         },
         steps() {
             const escape = ( text: string ) => text.replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( />/g, '&gt;' );
-            const address = escape( this.info?.addresses?.[ 0 ] || `http://<nom ou adresse IP du PC>:${this.info?.port || 8900}` );
+            const address = escape( this.info?.lan || this.info?.addresses?.[ 0 ] || `http://<adresse IP du PC>:${this.info?.port || 8900}` );
             return [
                 { title: 'Même réseau', text: 'Branchez l\'autre ordinateur ou la tablette sur le même réseau que ce PC (même box, même Wi-Fi ou même switch).' },
                 { title: 'Ouvrir le navigateur', text: `Sur l'autre poste, ouvrez Chrome ou Edge et tapez <code>${address}</code> dans la barre d'adresse.` },

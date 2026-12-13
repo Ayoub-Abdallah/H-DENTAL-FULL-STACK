@@ -77,7 +77,8 @@ class InvoiceService
 
             $discountType = ( $data[ 'discount_type' ] ?? 'percentage' ) === 'flat' ? 'flat' : 'percentage';
             $discountValue = (float) ( $data[ 'discount_value' ] ?? 0 );
-            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue );
+            $tvaRate = $this->tvaRateForNewInvoice( $data );
+            $totals = $this->calculator->totals( $lines->toArray(), $discountType, $discountValue, $tvaRate );
             $shipping = max( 0, round( (float) ( $data[ 'shipping' ] ?? 0 ), 2 ) );
 
             $payments = collect( $data[ 'payments' ] ?? [] )
@@ -95,7 +96,7 @@ class InvoiceService
                 ? Carbon::parse( $data[ 'due_date' ] )
                 : $issueDate->copy()->addDays( (int) $this->company->get( 'hd_invoice_due_days', 30 ) );
 
-            $payload = [
+            $payload = array_merge( app( TvaService::class )->orderPayload( $totals[ 'total_without_tax' ], $tvaRate ), [
                 'customer_id' => $customer->id,
                 'type' => [ 'identifier' => Order::TYPE_TAKEAWAY ],
                 'title' => $data[ 'title' ] ?? null,
@@ -126,7 +127,7 @@ class InvoiceService
                     'identifier' => $payment[ 'identifier' ],
                     'value' => (float) $payment[ 'value' ],
                 ] )->toArray(),
-            ];
+            ] );
 
             if ( $payments->isEmpty() ) {
                 $payload[ 'payment_status' ] = Order::PAYMENT_UNPAID;
@@ -178,6 +179,27 @@ class InvoiceService
 
             return $invoice;
         } );
+    }
+
+    /**
+     * TVA of a new invoice: the user's choice in the editor, else the quote it comes from, else the
+     * setting « TVA sur les factures ».
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function tvaRateForNewInvoice( array $data ): float
+    {
+        $tva = app( TvaService::class );
+
+        if ( ! array_key_exists( 'apply_tva', $data ) && ( $data[ 'source_type' ] ?? null ) === Invoice::SOURCE_QUOTE && ! empty( $data[ 'source_id' ] ) ) {
+            $quote = Quote::find( $data[ 'source_id' ] );
+
+            if ( $quote instanceof Quote ) {
+                return (float) $quote->tax_rate;
+            }
+        }
+
+        return $tva->rateFor( TvaService::DOC_INVOICE, $data );
     }
 
     /**

@@ -21,6 +21,8 @@ use App\Http\Controllers\Dashboard\HDental\RolesController;
 use App\Http\Controllers\Dashboard\HDental\StaffController;
 use App\Http\Controllers\Dashboard\HDental\StockController;
 use App\Http\Controllers\Dashboard\HDental\StockMovementsController;
+use App\Http\Controllers\Dashboard\HDental\ToolsController;
+use App\Http\Controllers\Dashboard\HDental\VirtualDocumentsController;
 use App\Http\Controllers\Dashboard\HDental\UnitsController;
 use App\Http\Controllers\Dashboard\HDental\WebOrdersController;
 use App\Http\Middleware\NsRestrictMiddleware;
@@ -176,6 +178,27 @@ Route::prefix( 'hdental' )->group( function () {
     Route::post( 'staff/{user}/toggle', [ StaffController::class, 'toggle' ] )->middleware( NsRestrictMiddleware::arguments( 'update.users' ) );
 
     Route::get( 'reports/receivables', [ OverviewController::class, 'receivables' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.read.receivables' ) );
+
+    /**
+     * Excel import (products, categories, customers, suppliers), several products at once, factory reset.
+     */
+    Route::get( 'import/{type}/template', [ ToolsController::class, 'importTemplate' ] )->where( 'type', 'products|categories|customers|providers' );
+    Route::post( 'import/{type}/analyze', [ ToolsController::class, 'importAnalyze' ] )->where( 'type', 'products|categories|customers|providers' );
+    Route::post( 'import/{type}/run', [ ToolsController::class, 'importRun' ] )->where( 'type', 'products|categories|customers|providers' );
+    Route::post( 'products/bulk', [ ToolsController::class, 'productsBulk' ] );
+    Route::get( 'settings/reset', [ ToolsController::class, 'resetOptions' ] );
+    Route::post( 'settings/reset', [ ToolsController::class, 'resetRun' ] );
+
+    /**
+     * Virtual edition (red app): BL and factures that never touch stock, sales or payments.
+     */
+    Route::middleware( NsRestrictMiddleware::arguments( 'hdental.use.virtual-documents' ) )->group( function () {
+        Route::get( 'virtual', [ VirtualDocumentsController::class, 'index' ] );
+        Route::post( 'virtual', [ VirtualDocumentsController::class, 'store' ] );
+        Route::get( 'virtual/{document}', [ VirtualDocumentsController::class, 'show' ] )->whereNumber( 'document' );
+        Route::put( 'virtual/{document}', [ VirtualDocumentsController::class, 'update' ] )->whereNumber( 'document' );
+        Route::delete( 'virtual/{document}', [ VirtualDocumentsController::class, 'destroy' ] )->whereNumber( 'document' );
+    } );
 
     Route::get( 'settings/company', [ OverviewController::class, 'company' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.manage.company' ) );
     Route::post( 'settings/logo', [ ProductsController::class, 'upload' ] )->middleware( NsRestrictMiddleware::arguments( 'hdental.manage.company' ) );

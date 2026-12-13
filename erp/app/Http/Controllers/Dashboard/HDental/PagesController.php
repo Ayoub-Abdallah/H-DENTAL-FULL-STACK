@@ -163,7 +163,7 @@ class PagesController extends DashboardController
 
     public function quotes()
     {
-        return $this->page( 'hd-quotes-list', __( 'Devis' ) );
+        return $this->page( 'hd-quotes-list', __( 'Devis / Proforma' ) );
     }
 
     public function createQuote( Request $request )
@@ -308,6 +308,39 @@ class PagesController extends DashboardController
     public function settings()
     {
         return $this->page( 'hd-settings-hub', __( 'Paramètres' ) );
+    }
+
+    public function import( Request $request )
+    {
+        return $this->page( 'hd-import', __( 'Import Excel' ), '', [ 'type' => $request->query( 'type', 'products' ) ] );
+    }
+
+    public function factoryReset()
+    {
+        return $this->page( 'hd-factory-reset', __( 'Réinitialisation' ) );
+    }
+
+    public function virtualDocuments( Request $request )
+    {
+        return $this->page( 'hd-virtual-list', __( 'Édition virtuelle' ), '', [ 'type' => $request->query( 'type', 'invoice' ) ] );
+    }
+
+    public function createVirtualDocument( Request $request )
+    {
+        return $this->page( 'hd-virtual-editor', __( 'Nouveau document virtuel' ), '', [
+            'type' => $request->query( 'type' ) === 'delivery' ? 'delivery' : 'invoice',
+            'copy' => $request->query( 'copie' ) ? (int) $request->query( 'copie' ) : null,
+        ] );
+    }
+
+    public function showVirtualDocument( \App\Models\HDental\VirtualDocument $document )
+    {
+        return $this->page( 'hd-virtual-details', $document->number, '', [ 'id' => $document->id ] );
+    }
+
+    public function editVirtualDocument( \App\Models\HDental\VirtualDocument $document )
+    {
+        return $this->page( 'hd-virtual-editor', sprintf( __( 'Modifier %s' ), $document->number ), '', [ 'id' => $document->id, 'type' => $document->type ] );
     }
 
     public function company()

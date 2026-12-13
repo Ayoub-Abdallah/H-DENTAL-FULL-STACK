@@ -51,6 +51,11 @@ if ( Helper::installed() ) {
     Schedule::call( fn() => ns()->setLastCronActivity() )->everyMinute();
 
     /**
+     * H Dental: last time the POS ran, to detect a clock gone back after a power cut (ClockGuard).
+     */
+    Schedule::call( fn() => app( \App\Services\HDental\ClockGuard::class )->remember() )->everyMinute();
+
+    /**
      * This will check every minutes if the symbolic link is
      * broken to the storage folder.
      */

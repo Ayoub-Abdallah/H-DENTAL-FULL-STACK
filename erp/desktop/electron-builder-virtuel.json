@@ -1,0 +1,48 @@
+{
+  "appId": "dz.hdentalproducts.pos.virtuel",
+  "productName": "H Dental Virtuel",
+  "copyright": "H Dental Products",
+  "directories": {
+    "output": "dist-virtuel"
+  },
+  "files": [
+    "main.js",
+    "virtual.js",
+    "virtual-preload.js",
+    "virtual-setup.html",
+    "assets/icon-virtuel.png",
+    "assets/icon-virtuel.ico",
+    "assets/tray-virtuel.png",
+    "package.json"
+  ],
+  "extraMetadata": {
+    "name": "hdental-virtuel",
+    "productName": "H Dental Virtuel",
+    "description": "H Dental Virtuel — BL et factures virtuels du personnel (application rouge)",
+    "hdentalEdition": "virtuel"
+  },
+  "asar": true,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "assets/icon-virtuel.ico",
+    "executableName": "H Dental Virtuel"
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "installerIcon": "assets/icon-virtuel.ico",
+    "uninstallerIcon": "assets/icon-virtuel.ico",
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "shortcutName": "H Dental Virtuel",
+    "runAfterFinish": true,
+    "artifactName": "H-Dental-Virtuel-Setup-${version}.exe"
+  }
+}

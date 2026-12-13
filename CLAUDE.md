@@ -27,21 +27,31 @@ A fix made here must also land in the source repository (or the next snapshot ov
 - **Roles & permissions**: `/dashboard/parametres/roles` (`RolePermissionService`), Administrateur always keeps every right.
 - **Sessions**: Paramètres › Connexion & réseau (`hd_session_mode` stay / inactivity / close, `ApplySessionPreferencesMiddleware`).
 - NexoPOS options keep leading zeros now (`Options::decodeOptionValue`): NIF, NIS, RIB, phones.
+- **TVA is added on top** (`TvaService`, since 1.3.0): prices are HT, 100 HT + 19 % = 119 TTC, the customer pays the TTC. Switches in Paramètres › Société › TVA: `hd_tva_invoices` and `hd_tva_quotes` on, `hd_tva_delivery` and `hd_tva_pos` off (counter = retail prices, final). Every editor (facture, devis, BL, caisse) has its own switch (`apply_tva`). A document keeps its rate: orders carry it the NexoPOS way (`tax_type` "exclusive", `tax_value`, one `nexopos_orders_taxes` row « TVA »; `OrdersService::computeOrderTaxes` keeps it on payments/refunds while `ns_pos_vat` is disabled), devis in `tax_rate`/`tax_amount`, BL in `hdental_delivery_notes.tax_rate` (BL `total` stays HT). Invoice from a devis keeps the devis TVA; BL from a devis/facture shows its TVA; web-order invoices never add TVA (shop prices are retail). Documents made before 1.3.0 keep their amounts (no TVA) until edited with the switch on.
+- **Legal IDs**: company RC / NIF / NIS / AI are printed in the header of every PDF; while not typed they print their format (`CompanyService::PLACEHOLDER_*`) and Paramètres › Société shows a warning. Customer RC/NIF/NIS/AI are always listed on factures and BL (— when missing).
+- **Excel import** (`ImportService`, Paramètres › Import Excel, buttons on the lists): products (photos pasted on the row, a ZIP + file name, or https URL), categories, customers, suppliers. Analyse first (nothing written), import only without errors, all-or-nothing transaction. Products match by référence, customers by e-mail/phone, categories/suppliers by name.
+- **Products multi-select** (`HdDataList` `selectable`): activate / deactivate / change category / delete (archived when they have history) / labels, `POST /api/hdental/products/bulk`.
+- **Factory reset** (`FactoryResetService`, Paramètres › Réinitialisation, administrators, password + « EFFACER »): groups pull in what depends on them; users, roles, options (shop link, API keys), units, payment types, taxes, customer groups and the walk-in customer are always kept; an SQL copy of the deleted rows goes to `storage/app/hdental/backups`.
+- **Virtual edition** (red app `H Dental Virtuel`, `erp/desktop/virtual.js`, `electron-builder-virtuel.json`): no local services, opens `http://<main PC>:8900/dashboard/virtuel` with header `X-HDental-Edition: virtuel` (`Edition::isVirtual()` → reduced menu, `/dashboard` redirects). Virtual BL/factures live in `hdental_virtual_documents(+_items)`, numbering FV-/BLV- (`hd_prefix_virtual_*`), same PDF template (`pdf/virtual.blade.php`), never touch stock, sales, payments, accounting or reports. Permission `hdental.use.virtual-documents`; role « Personnel (édition virtuelle) » (`hdental.virtual-staff`).
+- **Clock protection** (`ClockGuard`): every numbered document and counter sale is refused while the main PC clock is behind the last operation (`hd_clock_last_seen`, updated every minute) or before 2026, unless the internet time confirms the PC clock. The Windows app also checks the clock before starting (tray › Date et heure du PC…, can set it from the internet time with administrator approval).
 
 ## Windows desktop POS (`erp/desktop/`)
 
 Electron app bundling PHP 8.4 NTS (4 `php-cgi` workers on 9101–9104), MariaDB 11.8 (127.0.0.1:3307) and nginx (port 8900, open to the local network). No Docker, no XAMPP.
 
-- `main.js` — single instance, splash, window on `http://127.0.0.1:8900/dashboard`, tray menu (network address, backup, logs, start with Windows, quit), `--smoke-test`, `--hidden`.
+- `main.js` — single instance, splash, window on `http://127.0.0.1:8900/dashboard`, tray menu (network addresses with the LAN one first, backup, « Changer de PC » export/import, date and time, logs, start with Windows, quit), `--smoke-test`, `--hidden`. Loads `virtual.js` instead in the virtual edition.
 - `services.js` — first launch (create the database, import `seed/nexopos.sql`, copy photos, write `.env`), start/stop of MariaDB, PHP, nginx, migrations, `schedule:run` every 60 s, backups, smoke test.
 - `installer.nsh` — NSIS additions: stops the services before an update, ProgramData folder + permissions, firewall rule `H Dental POS` (TCP 8900, local subnet).
 - `templates/` — `php.ini` and `nginx.conf` written at every start.
 - `scripts/prepare-bundle.ps1` — downloads PHP/MariaDB/nginx and builds `bundle/` (Windows build machine).
 - `scripts/export-data.sh` — exports the developer POS data (database, photos, `APP_KEY`) to `pos-data.zip`.
+- **Moving to a new PC** (`Services.exportTransfer` / `importTransfer`): old PC tray › Changer de PC › 1. exporter → one `.zip` (full `mariadb-dump`, `storage/app`, `pos.env` without DB values, `manifest.json`). New PC: install the same or a newer version, tray › 2. importer → current data saved to `ProgramData\…\backups`, database replaced, photos replaced (old ones kept in `storage\app-avant-transfert-*`), `APP_KEY` and app settings taken from the old PC, migrations, restart. Refused if the file comes from a newer version.
+- Network addresses (`rankedAddresses`): LAN IPv4 first (virtual adapters, 169.254.x last), then the PC name; `network.json` has `lan`, used by the QR code of Paramètres › Connexion & réseau.
 
 ### Build and release
 
-- Workflow `.github/workflows/windows-pos.yml` (**Actions → Windows POS installer → Run workflow**). It builds on `windows-latest`, installs the result silently, runs `--smoke-test` twice and uploads the artifact `H-Dental-POS-Windows`.
+- Workflow `.github/workflows/windows-pos.yml` (**Actions → Windows POS installer → Run workflow**). It builds on `windows-latest`, installs the result silently, runs `--smoke-test` twice, builds and installs the virtual edition, uploads the artifacts `H-Dental-POS-Windows` and `H-Dental-Virtuel-Windows`, and (input `publish`, on by default) attaches both `.exe` to the release `windows-pos-v<version>`.
+- The frontend is built locally (`npx vite build` in `erp/`) and `erp/public/build` is committed: the workflow does not run Vite.
 - Data shipped with the installer: asset `pos-data.zip` of the **pre-release `pos-data`** of this repo. It contains customer data and the `APP_KEY` that decrypts saved secrets. **This repo must stay private.**
 - Installers handed to clients are attached to releases `windows-pos-v<version>`.
 - Download a workflow artifact with `gh api repos/Ayoub-Abdallah/H-DENTAL-FULL-STACK/actions/artifacts/<id>/zip > a.zip` (`gh run download` fails on it: "path traversal").
@@ -77,7 +87,7 @@ Troubleshooting:
 
 ## Tests
 
-- POS (developer Docker): `docker exec -u www-data nexopos_app vendor/bin/phpunit --no-coverage -c storage/framework/testing/phpunit-hdental.xml`.
+- POS (developer Docker): `docker exec -u www-data nexopos_app vendor/bin/phpunit --no-coverage -c storage/framework/testing/phpunit-hdental.xml`. Without Docker: a MariaDB database `nexopos_testing` (`php artisan ns:setup`, then the `update/` migrations, `hdental:setup`, `hdental:demo`) and a phpunit config pointing at `tests/Feature/HDental`. `HDentalTvaTest` and `HDentalToolsTest` cover TVA, import, reset, virtual documents and the clock guard.
 - Shop: `npm run dev:test`, then `npm run test:assistant` and `npm run test:integration`.
 
 ## Rules

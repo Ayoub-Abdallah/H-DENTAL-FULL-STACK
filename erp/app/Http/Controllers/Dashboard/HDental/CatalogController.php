@@ -88,6 +88,7 @@ class CatalogController extends DashboardController
             'customer_groups' => CustomerGroup::orderBy( 'name' )->get( [ 'id', 'name' ] ),
             'company' => [
                 'tva_rate' => $this->company->tvaRate(),
+                'tva_on' => app( \App\Services\HDental\TvaService::class )->switches(),
                 'quote_validity_days' => (int) $this->company->get( 'hd_quote_validity_days' ),
                 'invoice_due_days' => (int) $this->company->get( 'hd_invoice_due_days' ),
                 'quote_terms' => $this->company->get( 'hd_quote_terms' ),

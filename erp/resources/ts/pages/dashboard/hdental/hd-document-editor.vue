@@ -51,7 +51,7 @@
                                 <tr v-else>
                                     <th>Désignation</th>
                                     <th class="num w-[110px]">Qté</th>
-                                    <th class="num w-[140px]">Prix unitaire</th>
+                                    <th class="num w-[140px]">Prix unitaire{{ effectiveRate > 0 ? ' HT' : '' }}</th>
                                     <th class="num w-[100px]">Remise %</th>
                                     <th class="num">Total</th>
                                     <th v-if="! linesLocked"></th>
@@ -139,19 +139,22 @@
                         </div>
                     </div>
                     <dl class="flex flex-col gap-2 text-[14px]">
-                        <div class="flex justify-between"><dt class="hd-muted">Sous-total</dt><dd class="font-semibold">{{ money( totals.subtotal ) }}</dd></div>
+                        <div v-if="totals.discount > 0 || effectiveRate <= 0" class="flex justify-between"><dt class="hd-muted">Sous-total</dt><dd class="font-semibold">{{ money( totals.subtotal ) }}</dd></div>
                         <div v-if="totals.discount > 0" class="flex justify-between"><dt class="hd-muted">Remise</dt><dd class="font-semibold text-[#dc2626]">− {{ money( totals.discount ) }}</dd></div>
                         <div v-if="mode === 'invoice' && revising" class="flex justify-between items-center gap-3">
                             <dt class="hd-muted"><label for="shipping">Frais de livraison</label></dt>
                             <dd><input id="shipping" type="number" min="0" step="0.01" class="hd-input sm text-right w-32" v-model.number="form.shipping" /></dd>
                         </div>
-                        <template v-if="tvaRate > 0">
-                            <div class="flex justify-between"><dt class="hd-muted">Total HT</dt><dd>{{ money( totals.withoutTax ) }}</dd></div>
-                            <div class="flex justify-between"><dt class="hd-muted">TVA {{ tvaRate }} % (incluse)</dt><dd>{{ money( totals.tax ) }}</dd></div>
+                        <template v-if="effectiveRate > 0">
+                            <div class="flex justify-between"><dt class="hd-navy font-semibold">Total HT</dt><dd class="font-semibold">{{ money( totals.withoutTax ) }}</dd></div>
+                            <div class="flex justify-between"><dt class="hd-muted">TVA {{ number( effectiveRate, 2 ) }} %</dt><dd>+ {{ money( totals.tax ) }}</dd></div>
                         </template>
                         <div class="flex justify-between items-center pt-3 mt-1 hd-divider">
-                            <dt class="font-bold hd-navy">{{ tvaRate > 0 ? 'Total TTC' : 'Net à payer' }}</dt>
+                            <dt class="font-bold hd-navy">{{ effectiveRate > 0 ? 'Total TTC' : ( mode === 'delivery' ? 'Total' : 'Net à payer' ) }}</dt>
                             <dd class="text-[22px] font-bold text-[#0b56f0]">{{ money( totals.total ) }}</dd>
+                        </div>
+                        <div v-if="tvaRate > 0 || docRate > 0" class="pt-3 mt-1 hd-divider">
+                            <hd-switch v-model="form.apply_tva" :disabled="tvaLocked" :label="`TVA ${ number( docRate > 0 ? docRate : tvaRate, 2 ) } % en plus des prix`" :help="form.apply_tva ? 'Prix HT + TVA = Total TTC à payer.' : 'Document sans TVA : le total est le montant des prix.'"></hd-switch>
                         </div>
                     </dl>
                 </div>
@@ -272,11 +275,12 @@ import HdSpinner from './components/HdSpinner.vue';
 import HdCustomerPicker from './components/HdCustomerPicker.vue';
 import HdProductPicker from './components/HdProductPicker.vue';
 import HdModal from './components/HdModal.vue';
+import HdSwitch from './components/HdSwitch.vue';
 import { api, url, money, number, todayIso, addDaysIso, notifyError, notifySuccess, errorMessage } from './shared';
 
 export default {
     name: 'hd-document-editor',
-    components: { HdSelect, HdPageHeader, HdSpinner, HdCustomerPicker, HdProductPicker, HdModal },
+    components: { HdSelect, HdPageHeader, HdSpinner, HdCustomerPicker, HdProductPicker, HdModal, HdSwitch },
     props: { props: { type: Object, default: () => ({}) } },
     data() {
         const mode = this.props.mode || 'quote';
@@ -291,6 +295,8 @@ export default {
             sourceLines: false,
             sourceLabel: '',
             tvaRate: 0,
+            docRate: 0,
+            tvaLocked: false,
             paymentTypes: [] as any[],
             errors: {} as Record<string, string>,
             noteStatus: 'draft',
@@ -315,6 +321,7 @@ export default {
                 discount_type: 'percentage',
                 discount_value: 0,
                 shipping: 0,
+                apply_tva: false,
                 notes: '',
                 terms: '',
             },
@@ -370,9 +377,18 @@ export default {
                     : this.round( subtotal * Math.min( 100, Math.max( 0, Number( this.form.discount_value || 0 ) ) ) / 100 );
             }
             const shipping = this.mode === 'invoice' && this.revising ? Math.max( 0, Number( this.form.shipping || 0 ) ) : 0;
-            const total = this.round( subtotal - discount + shipping );
-            const withoutTax = this.tvaRate > 0 ? this.round( total / ( 1 + this.tvaRate / 100 ) ) : total;
-            return { subtotal, discount, total, withoutTax, tax: this.round( total - withoutTax ) };
+            const withoutTax = this.round( subtotal - discount );
+            const tax = this.effectiveRate > 0 ? this.round( withoutTax * this.effectiveRate / 100 ) : 0;
+            return { subtotal, discount, withoutTax, tax, total: this.round( withoutTax + tax + shipping ) };
+        },
+        /**
+         * TVA added on top of the HT prices (0 when the document has none).
+         */
+        effectiveRate(): number {
+            if ( ! this.form.apply_tva ) {
+                return 0;
+            }
+            return this.docRate > 0 ? this.docRate : this.tvaRate;
         },
     },
     async mounted() {
@@ -380,6 +396,8 @@ export default {
             const options = await api( 'get', url( '/api/hdental/catalog/options' ) );
             this.paymentTypes = options.payment_types;
             this.tvaRate = Number( options.company.tva_rate || 0 );
+            const tvaOn = options.company.tva_on || {};
+            this.form.apply_tva = !! { quote: tvaOn.quotes, delivery: tvaOn.delivery, invoice: tvaOn.invoices }[ this.mode ];
             this.form.valid_until = addDaysIso( options.company.quote_validity_days || 30 );
             this.form.due_date = addDaysIso( options.company.invoice_due_days || 30 );
             this.form.terms = options.company.quote_terms || '';
@@ -419,7 +437,9 @@ export default {
                     discount_value: quote.discount_value,
                     notes: quote.notes || '',
                     terms: quote.terms || '',
+                    apply_tva: Number( quote.tax_rate ) > 0,
                 });
+                this.docRate = Number( quote.tax_rate || 0 );
                 this.lines = quote.items.map( item => ({ ...item }) );
             }
 
@@ -436,7 +456,9 @@ export default {
                     discount_value: invoice.discount_type === 'flat' ? invoice.discount : invoice.discount_percentage,
                     shipping: invoice.shipping || 0,
                     notes: invoice.notes || '',
+                    apply_tva: Number( invoice.tax?.tax_rate || 0 ) > 0,
                 });
+                this.docRate = Number( invoice.tax?.tax_rate || 0 );
                 this.lines = invoice.items.map( item => ({ ...item }) );
                 this.sourceLabel = `Facture ${invoice.number} du ${invoice.issue_date}`;
                 if ( ! invoice.editable ) {
@@ -460,7 +482,9 @@ export default {
                     recipient_name: note.recipient_name || '',
                     driver_name: note.driver_name || '',
                     notes: note.notes || '',
+                    apply_tva: Number( note.tax?.tax_rate || 0 ) > 0,
                 });
+                this.docRate = Number( note.tax?.tax_rate || 0 );
                 if ( note.quote_id || note.order_id ) {
                     await this.loadSourceLines( note.items );
                 } else {
@@ -480,6 +504,8 @@ export default {
                 this.form.customer_id = quote.customer.id;
                 this.form.discount_type = quote.discount_type;
                 this.form.discount_value = quote.discount_value;
+                this.form.apply_tva = Number( quote.tax_rate ) > 0;
+                this.docRate = Number( quote.tax_rate || 0 );
                 this.lines = quote.items.map( item => ({ ...item }) );
                 this.sourceLabel = `Facture issue du devis ${quote.code}`;
             }
@@ -504,6 +530,10 @@ export default {
                 this.form.customer_id = source.customer.id;
             }
             this.sourceLabel = source.quote ? `Livraison du devis ${source.quote.code}` : ( source.order ? `Livraison de la facture ${source.order.code}` : '' );
+            if ( ! this.id && source.tax_rate !== null && source.tax_rate !== undefined ) {
+                this.form.apply_tva = Number( source.tax_rate ) > 0;
+                this.docRate = Number( source.tax_rate || 0 );
+            }
             this.lines = source.items.map( item => {
                 const current = existing.find( e => e.source_item_id === item.source_item_id );
                 if ( current ) {
@@ -578,6 +608,7 @@ export default {
                 discount_value: this.form.discount_value,
                 shipping: this.form.shipping,
                 notes: this.form.notes,
+                apply_tva: this.form.apply_tva,
                 items: this.lines.map( line => ({
                     order_product_id: line.order_product_id || null,
                     product_id: line.product_id,
@@ -725,6 +756,7 @@ export default {
                         result = await api( 'post', url( '/api/hdental/delivery-notes/invoice' ), {
                             delivery_note_ids: this.form.delivery_note_ids,
                             due_date: this.form.due_date,
+                            apply_tva: this.form.apply_tva,
                             payments,
                         });
                     } else {
@@ -736,6 +768,7 @@ export default {
                             discount_type: this.form.discount_type,
                             discount_value: this.form.discount_value,
                             notes: this.form.notes,
+                            apply_tva: this.form.apply_tva,
                             payments,
                             items: this.lines.map( line => ({
                                 product_id: line.product_id,

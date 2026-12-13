@@ -201,6 +201,7 @@ class OverviewController extends DashboardController
     {
         return [
             'values' => $this->company->all(),
+            'placeholders' => $this->company->placeholderLegalIds(),
             'store_logo' => ns()->option->get( 'ns_store_square_logo' ),
         ];
     }
@@ -211,6 +212,10 @@ class OverviewController extends DashboardController
             'hd_company_name' => 'required|string|max:190',
             'hd_company_email' => 'nullable|email',
             'hd_tva_rate' => 'nullable|numeric|min:0|max:100',
+            'hd_tva_invoices' => 'nullable|in:yes,no',
+            'hd_tva_quotes' => 'nullable|in:yes,no',
+            'hd_tva_delivery' => 'nullable|in:yes,no',
+            'hd_tva_pos' => 'nullable|in:yes,no',
             'hd_quote_validity_days' => 'nullable|integer|min:1|max:365',
             'hd_invoice_due_days' => 'nullable|integer|min:0|max:365',
             'hd_low_stock_default' => 'nullable|numeric|min:0',
@@ -247,7 +252,7 @@ class OverviewController extends DashboardController
             }
         }
 
-        return $this->success( __( 'Paramètres de la société enregistrés.' ) );
+        return $this->success( __( 'Paramètres de la société enregistrés.' ), [ 'placeholders' => $this->company->placeholderLegalIds() ] );
     }
 
     public function activity( Request $request )

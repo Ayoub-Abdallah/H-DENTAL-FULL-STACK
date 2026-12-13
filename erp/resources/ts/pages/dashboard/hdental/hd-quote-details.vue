@@ -62,8 +62,11 @@
                         <dl class="flex flex-col gap-2 text-[14px]">
                             <div class="flex justify-between"><dt class="hd-muted">Sous-total</dt><dd>{{ money( quote.subtotal ) }}</dd></div>
                             <div v-if="quote.discount_amount > 0" class="flex justify-between"><dt class="hd-muted">Remise</dt><dd class="text-[#dc2626]">− {{ money( quote.discount_amount ) }}</dd></div>
-                            <div v-if="quote.tax_rate > 0" class="flex justify-between"><dt class="hd-muted">dont TVA {{ quote.tax_rate }} %</dt><dd>{{ money( quote.tax_amount ) }}</dd></div>
-                            <div class="flex justify-between items-center pt-3 hd-divider"><dt class="font-bold">Total</dt><dd class="text-[22px] font-bold text-[#0b56f0]">{{ money( quote.total ) }}</dd></div>
+                            <template v-if="quote.tax_rate > 0">
+                                <div class="flex justify-between"><dt class="hd-navy font-semibold">Total HT</dt><dd class="font-semibold">{{ money( quote.subtotal - quote.discount_amount ) }}</dd></div>
+                                <div class="flex justify-between"><dt class="hd-muted">TVA {{ quote.tax_rate }} %</dt><dd>+ {{ money( quote.tax_amount ) }}</dd></div>
+                            </template>
+                            <div class="flex justify-between items-center pt-3 hd-divider"><dt class="font-bold">{{ quote.tax_rate > 0 ? 'Total TTC' : 'Total' }}</dt><dd class="text-[22px] font-bold text-[#0b56f0]">{{ money( quote.total ) }}</dd></div>
                         </dl>
                     </div>
                     <div class="hd-card p-6">

@@ -3,7 +3,7 @@
 @section( 'content' )
 <table class="parties">
     <tr>
-        <td style="padding-right: 8px;">@include( 'pages.dashboard.hdental.pdf._party', [ 'label' => 'Livré à', 'party' => $customer ] )</td>
+        <td style="padding-right: 8px;">@include( 'pages.dashboard.hdental.pdf._party', [ 'label' => 'Livré à', 'party' => $customer, 'legalIds' => true ] )</td>
         <td style="padding-left: 8px;">
             <div class="card">
                 <div class="card-label">Livraison</div>
@@ -27,7 +27,7 @@
             <th class="num" style="width: 62px;">Commandée</th>
             <th class="num" style="width: 52px;">Livrée</th>
             <th class="num" style="width: 52px;">Reste</th>
-            @if( $showPrices )<th class="num" style="width: 82px;">Montant</th>@endif
+            @if( $showPrices )<th class="num" style="width: 70px;">P.U.{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' HT' : '' }}</th><th class="num" style="width: 82px;">Montant{{ ( $totals['tax_rate'] ?? 0 ) > 0 ? ' HT' : '' }}</th>@endif
         </tr>
     </thead>
     <tbody>
@@ -40,7 +40,7 @@
             <td class="num">{{ $qty( $item->quantity_ordered ) }}</td>
             <td class="num"><strong>{{ $qty( $item->quantity_delivered ) }}</strong></td>
             <td class="num">{{ $qty( $remaining[ $item->id ] ?? max( 0, $item->quantity_ordered - $item->quantity_delivered ) ) }}</td>
-            @if( $showPrices )<td class="num">{{ $money( $item->total ) }}</td>@endif
+            @if( $showPrices )<td class="num">{{ $money( $item->unit_price ) }}</td><td class="num">{{ $money( $item->total ) }}</td>@endif
         </tr>
         @endforeach
     </tbody>
@@ -49,10 +49,25 @@
             <td colspan="5" style="padding: 7px 6px; font-weight: bold;">Total colis / quantités livrées</td>
             <td class="num" style="padding: 7px 6px; font-weight: bold;">{{ $qty( $note->items->sum( 'quantity_delivered' ) ) }}</td>
             <td></td>
-            @if( $showPrices )<td class="num" style="padding: 7px 6px; font-weight: bold;">{{ $money( $note->total ) }}</td>@endif
+            @if( $showPrices )<td></td><td class="num" style="padding: 7px 6px; font-weight: bold;">{{ $money( $note->total ) }}</td>@endif
         </tr>
     </tfoot>
 </table>
+
+@if( $showPrices && ( $totals['tax_rate'] ?? 0 ) > 0 )
+<table class="totals">
+    <tr>
+        <td></td>
+        <td style="width: 265px;">
+            <table class="totals-box">
+                <tr><td>Total HT</td><td class="num">{{ $money( $totals['total_without_tax'] ) }}</td></tr>
+                <tr><td>TVA {{ rtrim( rtrim( number_format( $totals['tax_rate'], 2, ',', '' ), '0' ), ',' ) }} %</td><td class="num">{{ $money( $totals['tax_amount'] ) }}</td></tr>
+                <tr class="grand"><td>Total TTC</td><td class="num">{{ $money( $totals['total'] ) }}</td></tr>
+            </table>
+        </td>
+    </tr>
+</table>
+@endif
 
 @if( $note->notes )
 <div class="notes"><strong>Observations :</strong> {!! nl2br( e( $note->notes ) ) !!}</div>

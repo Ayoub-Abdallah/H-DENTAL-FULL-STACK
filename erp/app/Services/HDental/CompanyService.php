@@ -9,6 +9,18 @@ namespace App\Services\HDental;
 class CompanyService
 {
     /**
+     * Legal identifiers printed on BL and factures until the real ones are
+     * typed in Paramètres › Société (same format as the real numbers).
+     */
+    public const PLACEHOLDER_RC = '00/00-0000000 B 00';
+
+    public const PLACEHOLDER_NIF = '000000000000000';
+
+    public const PLACEHOLDER_NIS = '000000000000000';
+
+    public const PLACEHOLDER_AI = '00000000000';
+
+    /**
      * @return array<string, mixed>
      */
     public function defaults(): array
@@ -22,10 +34,10 @@ class CompanyService
             'hd_company_phone2' => '',
             'hd_company_email' => '',
             'hd_company_website' => '',
-            'hd_company_nif' => '',
-            'hd_company_rc' => '',
-            'hd_company_nis' => '',
-            'hd_company_ai' => '',
+            'hd_company_nif' => self::PLACEHOLDER_NIF,
+            'hd_company_rc' => self::PLACEHOLDER_RC,
+            'hd_company_nis' => self::PLACEHOLDER_NIS,
+            'hd_company_ai' => self::PLACEHOLDER_AI,
             'hd_company_legal_form' => '',
             'hd_company_capital' => '',
             'hd_company_agrement' => '',
@@ -35,6 +47,10 @@ class CompanyService
             'hd_company_logo' => '',
             'hd_app_logo' => '',
             'hd_tva_rate' => 19,
+            'hd_tva_invoices' => 'yes',
+            'hd_tva_quotes' => 'yes',
+            'hd_tva_delivery' => 'no',
+            'hd_tva_pos' => 'no',
             'hd_quote_validity_days' => 30,
             'hd_invoice_due_days' => 30,
             'hd_low_stock_default' => 10,
@@ -52,6 +68,8 @@ class CompanyService
             'hd_prefix_reception' => 'BR',
             'hd_prefix_receipt' => 'REC',
             'hd_prefix_return' => 'RET',
+            'hd_prefix_virtual_invoice' => 'FV',
+            'hd_prefix_virtual_delivery' => 'BLV',
         ];
     }
 
@@ -99,6 +117,27 @@ class CompanyService
     public function tvaRate(): float
     {
         return max( 0, (float) $this->get( 'hd_tva_rate', 19 ) );
+    }
+
+    /**
+     * Legal identifiers still holding the placeholder format.
+     *
+     * @return array<int, string>
+     */
+    public function placeholderLegalIds(): array
+    {
+        $placeholders = [
+            'RC' => [ 'hd_company_rc', self::PLACEHOLDER_RC ],
+            'NIF' => [ 'hd_company_nif', self::PLACEHOLDER_NIF ],
+            'NIS' => [ 'hd_company_nis', self::PLACEHOLDER_NIS ],
+            'AI' => [ 'hd_company_ai', self::PLACEHOLDER_AI ],
+        ];
+
+        return collect( $placeholders )
+            ->filter( fn( $entry ) => trim( (string) $this->get( $entry[ 0 ] ) ) === $entry[ 1 ] )
+            ->keys()
+            ->values()
+            ->toArray();
     }
 
     /**

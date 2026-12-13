@@ -22,6 +22,7 @@ use App\Services\HDental\DeliveryNoteService;
 use App\Services\HDental\DocumentCalculator;
 use App\Services\HDental\InvoiceService;
 use App\Services\HDental\PdfService;
+use App\Services\HDental\TvaService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -87,12 +88,15 @@ class DocumentsController extends DashboardController
         $statusLabels = [ 'draft' => 'Brouillon', 'sent' => 'Envoyé', 'accepted' => 'Accepté', 'refused' => 'Refusé', 'expired' => 'Expiré', 'converted' => 'Facturé' ];
         $isProforma = $request->boolean( 'proforma' );
 
-        $totals = array_merge( $this->calculator->taxBreakdown( (float) $quote->total ), [
+        $totals = [
             'subtotal' => (float) $quote->subtotal,
             'discount_amount' => (float) $quote->discount_amount,
             'discount_label' => $quote->discount_type === 'percentage' && $quote->discount_value > 0 ? rtrim( rtrim( number_format( $quote->discount_value, 2, ',', '' ), '0' ), ',' ) . ' %' : null,
+            'total_without_tax' => round( (float) $quote->subtotal - (float) $quote->discount_amount, 2 ),
+            'tax_rate' => (float) $quote->tax_rate,
+            'tax_amount' => (float) $quote->tax_amount,
             'total' => (float) $quote->total,
-        ] );
+        ];
 
         return $this->pdf->render( 'pages.dashboard.hdental.pdf.quote', [
             'documentTitle' => $isProforma ? 'FACTURE PROFORMA' : 'DEVIS',
@@ -142,6 +146,7 @@ class DocumentsController extends DashboardController
             'sourceLabel' => $sourceLabel,
             'isPartial' => collect( $remaining )->contains( fn( $value ) => $value > 0 ),
             'showPrices' => ! $request->boolean( 'sans_prix' ),
+            'totals' => $service->totals( $deliveryNote ),
         ], 'BL-' . $deliveryNote->code . '.pdf', $request->boolean( 'download' ) );
     }
 
@@ -162,12 +167,8 @@ class DocumentsController extends DashboardController
         }
         DeliveryNote::where( 'invoiced_order_id', $order->id )->pluck( 'code' )->each( fn( $code ) => $references->push( 'BL ' . $code ) );
 
-        $totals = array_merge( $this->calculator->taxBreakdown( (float) $order->total ), [
-            'subtotal' => (float) $order->subtotal,
-            'discount_amount' => (float) $order->discount,
+        $totals = array_merge( app( TvaService::class )->orderTotals( $order ), [
             'discount_label' => $order->discount_type === 'percentage' && $order->discount_percentage > 0 ? rtrim( rtrim( number_format( $order->discount_percentage, 2, ',', '' ), '0' ), ',' ) . ' %' : null,
-            'shipping' => (float) $order->shipping,
-            'total' => (float) $order->total,
             'paid' => $paid,
             'due' => max( 0, (float) $order->total - $paid ),
         ] );
@@ -252,7 +253,7 @@ class DocumentsController extends DashboardController
             'payments' => $payments,
             'customerName' => $this->catalog->customerName( $order->customer ),
             'invoiceNumber' => Invoice::where( 'order_id', $order->id )->value( 'number' ),
-            'tax' => $this->calculator->taxBreakdown( (float) $order->total ),
+            'tax' => app( TvaService::class )->orderTotals( $order ),
             'due' => max( 0, (float) $order->total - (float) $order->payments->sum( 'value' ) ),
         ], 'Ticket-' . $order->code . '.pdf', $request->boolean( 'download' ), [ 226.77, (float) $height ] );
     }

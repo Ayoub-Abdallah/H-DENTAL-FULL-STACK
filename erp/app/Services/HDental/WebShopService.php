@@ -648,6 +648,8 @@ class WebShopService
                 'customer_id' => $customer->id,
                 'source_type' => Invoice::SOURCE_WEB,
                 'source_id' => $order->id,
+                // Shop prices are retail prices, final for the customer: the invoice adds no TVA on top.
+                'apply_tva' => false,
                 'notes' => trim( sprintf( __( 'Commande en ligne %s' ), $order->number ) . ( $order->notes ? ' — ' . $order->notes : '' ) ),
                 'shipping' => (float) $order->shipping_fee,
                 'items' => $items->map( fn( $item ) => [
