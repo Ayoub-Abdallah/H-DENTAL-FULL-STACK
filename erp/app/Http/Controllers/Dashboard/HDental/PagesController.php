@@ -322,12 +322,12 @@ class PagesController extends DashboardController
 
     public function virtualDocuments( Request $request )
     {
-        return $this->page( 'hd-virtual-list', __( 'Édition virtuelle' ), '', [ 'type' => $request->query( 'type', 'invoice' ) ] );
+        return $this->page( 'hd-virtual-list', $request->query( 'type' ) === 'delivery' ? __( 'Bons de livraison' ) : __( 'Factures' ), '', [ 'type' => $request->query( 'type', 'invoice' ) ] );
     }
 
     public function createVirtualDocument( Request $request )
     {
-        return $this->page( 'hd-virtual-editor', __( 'Nouveau document virtuel' ), '', [
+        return $this->page( 'hd-virtual-editor', $request->query( 'type' ) === 'delivery' ? __( 'Nouveau bon de livraison' ) : __( 'Nouvelle facture' ), '', [
             'type' => $request->query( 'type' ) === 'delivery' ? 'delivery' : 'invoice',
             'copy' => $request->query( 'copie' ) ? (int) $request->query( 'copie' ) : null,
         ] );

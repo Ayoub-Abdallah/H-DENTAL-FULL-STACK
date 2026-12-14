@@ -18,7 +18,7 @@
   "extraMetadata": {
     "name": "hdental-virtuel",
     "productName": "H Dental Virtuel",
-    "description": "H Dental Virtuel — BL et factures virtuels du personnel (application rouge)",
+    "description": "H Dental Virtuel",
     "hdentalEdition": "virtuel"
   },
   "asar": true,

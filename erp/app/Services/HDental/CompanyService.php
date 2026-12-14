@@ -68,8 +68,6 @@ class CompanyService
             'hd_prefix_reception' => 'BR',
             'hd_prefix_receipt' => 'REC',
             'hd_prefix_return' => 'RET',
-            'hd_prefix_virtual_invoice' => 'FV',
-            'hd_prefix_virtual_delivery' => 'BLV',
         ];
     }
 

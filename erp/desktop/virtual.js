@@ -140,12 +140,6 @@ function showSetup(message = '') {
 }
 
 const CSS = `
-  body::after {
-    content: 'ÉDITION VIRTUELLE · sans effet sur le stock';
-    position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 2147483000;
-    background: ${RED}; color: #fff; font: 700 11px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .06em;
-    padding: 5px 14px 6px; border-radius: 0 0 10px 10px; box-shadow: 0 4px 14px rgba(217, 28, 28, .35); pointer-events: none;
-  }
   html { border-top: 4px solid ${RED}; }
   .hd-aside { box-shadow: inset 4px 0 0 ${RED}; }
   .hd-aside .hd-brand-text, .hd-aside .hd-brand-text * { color: ${RED} !important; }

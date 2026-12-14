@@ -2,7 +2,7 @@
     <div>
         <div v-if="! document" class="py-24"><hd-spinner :size="34" label="Chargement…"></hd-spinner></div>
         <template v-else>
-            <hd-page-header :title="( document.type === 'delivery' ? 'BL virtuel ' : 'Facture virtuelle ' ) + document.number" :subtitle="'Émis le ' + date( document.issue_date ) + ' · ' + document.customer.name" :breadcrumb="[ { label: document.type === 'delivery' ? 'BL virtuels' : 'Factures virtuelles', url: url( `/dashboard/virtuel?type=${document.type}` ) }, { label: document.number } ]">
+            <hd-page-header :title="( document.type === 'delivery' ? 'Bon de livraison ' : 'Facture ' ) + document.number" :subtitle="'Émis le ' + date( document.issue_date ) + ' · ' + document.customer.name" :breadcrumb="[ { label: document.type === 'delivery' ? 'Bons de livraison' : 'Factures', url: url( `/dashboard/virtuel?type=${document.type}` ) }, { label: document.number } ]">
                 <template #actions>
                     <button type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/virtuel/' + document.id )"><i class="las la-file-pdf"></i> PDF</button>
                     <button v-if="document.type === 'delivery'" type="button" class="hd-btn" @click="openPdf( '/dashboard/documents/virtuel/' + document.id + '?sans_prix=1' )"><i class="las la-file-alt"></i> PDF sans prix</button>
@@ -12,7 +12,7 @@
                 </template>
             </hd-page-header>
 
-            <div class="virtual-banner mb-5"><i class="las la-clone"></i> Document virtuel : n'a modifié ni le stock, ni les ventes, ni les paiements.<span v-if="document.status === 'cancelled'" class="ml-auto hd-badge red">Annulé</span></div>
+            <div v-if="document.status === 'cancelled'" class="mb-5"><span class="hd-badge red">Annulé</span></div>
 
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
                 <div class="xl:col-span-8 hd-card p-6">
@@ -99,6 +99,5 @@ export default {
 };
 </script>
 <style scoped>
-.virtual-banner { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; background: #fdecec; color: #991b1b; border: 1px solid #f8c4c4; font-size: 13.5px; font-weight: 600; }
 .virtual-accent { background: #d91c1c !important; border-color: #d91c1c !important; }
 </style>

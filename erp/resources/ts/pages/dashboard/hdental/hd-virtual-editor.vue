@@ -1,6 +1,6 @@
 <template>
     <div>
-        <hd-page-header :title="title" subtitle="Document virtuel : aucun mouvement de stock, aucune vente ni paiement enregistré." :breadcrumb="[ { label: type === 'delivery' ? 'BL virtuels' : 'Factures virtuelles', url: url( `/dashboard/virtuel?type=${type}` ) }, { label: title } ]">
+        <hd-page-header :title="title" :breadcrumb="[ { label: type === 'delivery' ? 'Bons de livraison' : 'Factures', url: url( `/dashboard/virtuel?type=${type}` ) }, { label: title } ]">
             <template #actions>
                 <a :href="backUrl" class="hd-btn"><i class="las la-arrow-left"></i> Retour</a>
             </template>
@@ -105,7 +105,6 @@
                 <button type="button" class="hd-btn primary lg w-full justify-center virtual-accent" :disabled="saving" @click="save">
                     <i class="las" :class="saving ? 'la-spinner animate-spin' : 'la-save'"></i> Enregistrer {{ type === 'delivery' ? 'le BL' : 'la facture' }}
                 </button>
-                <p class="hd-help text-center"><i class="las la-info-circle"></i> Le stock n'est pas modifié.</p>
             </div>
         </div>
     </div>
@@ -151,9 +150,9 @@ export default {
     computed: {
         title(): string {
             if ( this.id ) {
-                return 'Modifier le document virtuel';
+                return this.type === 'delivery' ? 'Modifier le bon de livraison' : 'Modifier la facture';
             }
-            return this.type === 'delivery' ? 'Nouveau BL virtuel' : 'Nouvelle facture virtuelle';
+            return this.type === 'delivery' ? 'Nouveau bon de livraison' : 'Nouvelle facture';
         },
         backUrl(): string {
             return url( this.id ? `/dashboard/virtuel/${this.id}` : `/dashboard/virtuel?type=${this.type}` );

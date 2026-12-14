@@ -153,7 +153,7 @@ class VirtualDocumentsController extends DashboardController
     {
         $document = $this->documents->save( $this->validated( $request ) );
 
-        return $this->success( sprintf( __( '%s %s enregistré(e).' ), $document->type === VirtualDocument::TYPE_DELIVERY ? 'BL virtuel' : 'Facture virtuelle', $document->number ), [ 'id' => $document->id, 'number' => $document->number ] );
+        return $this->success( sprintf( __( '%s %s enregistré(e).' ), $document->type === VirtualDocument::TYPE_DELIVERY ? 'Bon de livraison' : 'Facture', $document->number ), [ 'id' => $document->id, 'number' => $document->number ] );
     }
 
     public function update( Request $request, VirtualDocument $document )

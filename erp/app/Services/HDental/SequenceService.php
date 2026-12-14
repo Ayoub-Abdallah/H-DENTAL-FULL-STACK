@@ -26,8 +26,6 @@ class SequenceService
         'reception' => 'hd_prefix_reception',
         'receipt' => 'hd_prefix_receipt',
         'return' => 'hd_prefix_return',
-        'virtual_invoice' => 'hd_prefix_virtual_invoice',
-        'virtual_delivery' => 'hd_prefix_virtual_delivery',
     ];
 
     public function next( string $type, ?int $year = null ): string
@@ -63,6 +61,16 @@ class SequenceService
 
     public function format( string $type, int $year, int $number ): string
     {
+        /**
+         * Documents of the red app: their own series, the prefix of the real one followed by V
+         * (FACV-2026-0001, BLV-2026-0001).
+         */
+        if ( str_starts_with( $type, 'virtual_' ) ) {
+            $base = substr( $type, strlen( 'virtual_' ) );
+
+            return sprintf( '%sV-%d-%04d', $this->company->get( $this->prefixOptions[ $base ] ?? '' ) ?: strtoupper( $base ), $year, $number );
+        }
+
         $option = $this->prefixOptions[ $type ] ?? '';
         $prefix = $this->company->get( $option ) ?: strtoupper( $type );
 

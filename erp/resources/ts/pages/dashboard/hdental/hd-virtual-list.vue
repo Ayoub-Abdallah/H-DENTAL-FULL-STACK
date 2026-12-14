@@ -1,12 +1,10 @@
 <template>
     <div>
-        <hd-page-header :title="type === 'delivery' ? 'BL virtuels' : 'Factures virtuelles'" subtitle="Édition virtuelle : mêmes clients, produits et modèle que les vrais documents, sans effet sur le stock, les ventes ni les paiements.">
+        <hd-page-header :title="type === 'delivery' ? 'Bons de livraison' : 'Factures'">
             <template #actions>
                 <a :href="url( `/dashboard/virtuel/nouveau?type=${type}` )" class="hd-btn primary virtual-accent"><i class="las la-plus"></i> {{ type === 'delivery' ? 'Nouveau BL' : 'Nouvelle facture' }}</a>
             </template>
         </hd-page-header>
-
-        <div class="virtual-banner mb-5"><i class="las la-clone"></i> Documents virtuels — numérotation séparée ({{ type === 'delivery' ? 'BLV' : 'FV' }}-…), aucun mouvement de stock.</div>
 
         <hd-data-list
             ref="list"
@@ -17,8 +15,8 @@
             :initial-tab="type"
             :row-url="row => url( '/dashboard/virtuel/' + row.id )"
             search-placeholder="Numéro, client…"
-            empty-text="Aucun document virtuel."
-            empty-icon="la-clone"
+            empty-text="Aucun document."
+            empty-icon="la-file-invoice"
             @loaded="onLoaded">
             <template #cell-number="{ row }">
                 <div class="hd-cell-main">{{ row.number }}</div>
@@ -88,6 +86,5 @@ export default {
 };
 </script>
 <style scoped>
-.virtual-banner { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; background: #fdecec; color: #991b1b; border: 1px solid #f8c4c4; font-size: 13.5px; font-weight: 600; }
 .virtual-accent { background: #d91c1c !important; border-color: #d91c1c !important; }
 </style>

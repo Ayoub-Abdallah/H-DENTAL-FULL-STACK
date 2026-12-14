@@ -227,7 +227,7 @@ final class HDentalToolsTest extends TestCase
             'items' => [ [ 'product_id' => $unitQuantity->product_id, 'unit_quantity_id' => $unitQuantity->id, 'quantity' => 2, 'unit_price' => 100 ] ],
         ] );
 
-        $this->assertMatchesRegularExpression( '/^FV-\d{4}-\d{4}$/', $invoice->number );
+        $this->assertMatchesRegularExpression( '/^FACV-\d{4}-\d{4}$/', $invoice->number, 'Own series: real prefix + V.' );
         $this->assertMatchesRegularExpression( '/^BLV-\d{4}-\d{4}$/', $delivery->number );
         $this->assertEqualsWithDelta( 357.0, $invoice->total, 0.001, 'Same TVA rules as the real invoices.' );
         $this->assertEqualsWithDelta( $stock, (float) $unitQuantity->fresh()->quantity, 0.001, 'Stock unchanged.' );

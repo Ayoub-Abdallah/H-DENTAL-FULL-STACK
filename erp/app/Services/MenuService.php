@@ -24,7 +24,7 @@ class MenuService
         if ( \App\Services\HDental\Edition::isVirtual() ) {
             $this->menus = AsideMenu::wrapper(
                 AsideMenu::menu(
-                    label: __( 'Factures virtuelles' ),
+                    label: __( 'Factures' ),
                     icon: 'la-file-invoice-dollar',
                     identifier: 'virtual-invoices',
                     permissions: [ 'hdental.use.virtual-documents' ],
@@ -35,7 +35,7 @@ class MenuService
                     ),
                 ),
                 AsideMenu::menu(
-                    label: __( 'BL virtuels' ),
+                    label: __( 'Bons de livraison' ),
                     icon: 'la-truck',
                     identifier: 'virtual-deliveries',
                     permissions: [ 'hdental.use.virtual-documents' ],
